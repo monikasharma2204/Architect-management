@@ -1,17 +1,18 @@
-import Button from '../../components/Button.jsx'
-import BrandName from '../../components/BrandName.jsx'
-import { company } from '../../data/company.js'
-import { projects } from '../../data/projects.js'
-import heroImage from '../../assets/images/hero/hero-home.jpeg'
+import Button from "../../components/Button.jsx";
+import BrandName from "../../components/BrandName.jsx";
+import { company } from "../../data/company.js";
+import heroImage from "../../assets/images/hero/hero-home.jpeg";
 
 export default function HeroSection() {
-  const yearsOfWork = new Date().getFullYear() - company.foundedYear
+  const yearsOfWork = new Date().getFullYear() - company.foundedYear;
 
   const highlights = [
-    { value: `Since ${company.foundedYear}`, label: `${yearsOfWork} years of work` },
-    { value: `${projects.length} projects`, label: 'in the showcase' },
-    { value: company.city, label: 'and around' },
-  ]
+    {
+      value: `Since ${company.foundedYear}`,
+      label: `${yearsOfWork} years of work`,
+    },
+    { value: company.city, label: "and around" },
+  ];
 
   return (
     // Pulled up under the transparent header so the photo fills the first screen.
@@ -49,7 +50,9 @@ export default function HeroSection() {
         >
           {highlights.map((item) => (
             <li key={item.value} className="grid gap-0.5 text-sm text-white/80">
-              <strong className="font-serif text-subtitle font-medium text-white">{item.value}</strong>
+              <strong className="font-serif text-subtitle font-medium text-white">
+                {item.value}
+              </strong>
               <span>{item.label}</span>
             </li>
           ))}
@@ -60,5 +63,5 @@ export default function HeroSection() {
         Illustrative image
       </p>
     </section>
-  )
+  );
 }

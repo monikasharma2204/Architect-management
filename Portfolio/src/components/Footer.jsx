@@ -37,11 +37,13 @@ export default function Footer() {
           <p className="eyebrow mb-4 text-bronze">Contact</p>
           <ul className="grid gap-2">
             <li>{company.address}</li>
-            <li>
-              <a href={emailHref(company.email)} className={linkClasses}>
-                {company.email}
-              </a>
-            </li>
+            {company.emails.map((email) => (
+              <li key={email}>
+                <a href={emailHref(email)} className={linkClasses}>
+                  {email}
+                </a>
+              </li>
+            ))}
             {company.phones.map((phone) => (
               <li key={phone}>
                 <a href={phoneHref(phone)} className={linkClasses}>

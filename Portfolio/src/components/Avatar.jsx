@@ -1,14 +1,14 @@
 import { initialsOf } from '../utils/format.js'
 
-/** Portrait photo, or an elegant initials placeholder until a photo is added. */
-export default function Avatar({ name, photo, className = '' }) {
+/** Round portrait photo, or an initials placeholder until a photo is added. */
+export default function Avatar({ name, photo }) {
   if (photo) {
     return (
       <img
         src={photo}
         alt={`Portrait of ${name}`}
         loading="lazy"
-        className={`size-full object-cover transition-transform duration-700 ease-elegant group-hover:scale-[1.03] ${className}`}
+        className="size-full rounded-full object-cover transition-transform duration-700 ease-elegant group-hover:scale-105"
       />
     )
   }
@@ -17,10 +17,12 @@ export default function Avatar({ name, photo, className = '' }) {
     <div
       role="img"
       aria-label={`${name}, photo coming soon`}
-      className={`relative grid size-full place-items-center bg-[#e3d8c7] ${className}`}
+      className="grid size-full place-items-center rounded-full bg-[#e3d8c7] transition-colors duration-500 group-hover:bg-chocolate"
     >
-      <span aria-hidden="true" className="absolute inset-3 border border-bronze/40 transition-colors duration-500 group-hover:border-bronze" />
-      <span aria-hidden="true" className="relative font-serif text-[clamp(2.5rem,1.8rem+2.5vw,4rem)] font-light tracking-[0.1em] text-chocolate/80">
+      <span
+        aria-hidden="true"
+        className="font-serif text-[clamp(2rem,1.6rem+1.5vw,2.75rem)] tracking-[0.08em] text-chocolate/80 transition-colors duration-500 group-hover:text-cream"
+      >
         {initialsOf(name)}
       </span>
     </div>

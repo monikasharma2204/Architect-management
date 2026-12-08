@@ -1,9 +1,10 @@
 import Button from '../../components/Button.jsx'
 import ContactDetails from '../../components/ContactDetails.jsx'
+import MapLinksMenu from '../../components/MapLinksMenu.jsx'
 import Reveal from '../../components/Reveal.jsx'
 import SectionTitle from '../../components/SectionTitle.jsx'
 import { company } from '../../data/company.js'
-import { emailHref, phoneHref } from '../../utils/format.js'
+import { emailAllHref, phoneHref } from '../../utils/format.js'
 
 export default function ContactSection() {
   return (
@@ -21,9 +22,10 @@ export default function ContactSection() {
           <Button href={phoneHref(company.phones[0])} variant="bronze">
             Call Us
           </Button>
-          <Button href={emailHref(company.email)} variant="light">
+          <Button href={emailAllHref(company.emails)} variant="light">
             Send an E-mail
           </Button>
+          <MapLinksMenu variant="light" />
         </div>
       </Reveal>
     </section>

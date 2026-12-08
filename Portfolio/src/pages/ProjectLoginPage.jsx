@@ -1,3 +1,4 @@
+import DemoAccess from '../components/DemoAccess.jsx'
 import PageHeader from '../components/PageHeader.jsx'
 import Reveal from '../components/Reveal.jsx'
 import RoleCard from '../components/RoleCard.jsx'
@@ -22,6 +23,9 @@ export default function ProjectLoginPage() {
             </Reveal>
           ))}
         </ul>
+        <div className="container-site mt-12">
+          <DemoAccess />
+        </div>
       </section>
     </>
   )

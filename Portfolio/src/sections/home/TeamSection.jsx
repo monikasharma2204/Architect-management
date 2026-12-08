@@ -7,18 +7,20 @@ export default function TeamSection() {
   return (
     <section aria-labelledby="team-title" className="section-y bg-cream">
       <div className="container-site">
-        <div className="flex flex-wrap items-end justify-between gap-6">
-          <SectionTitle
-            id="team-title"
-            eyebrow="The People"
-            title="Our Team"
-            intro="The people who plan, build and finish every project."
-          />
-          <Button to="/team" variant="outline" className="mb-12">
+        <SectionTitle
+          id="team-title"
+          eyebrow="The People"
+          title="Our Team"
+          intro="The people who plan, build and finish every project."
+          align="center"
+          className="mb-16"
+        />
+        <TeamGrid members={teamMembers} />
+        <div className="mt-16 flex justify-center">
+          <Button to="/team" variant="outline">
             Meet the Team
           </Button>
         </div>
-        <TeamGrid members={teamMembers} />
       </div>
     </section>
   )

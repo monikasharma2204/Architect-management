@@ -1,8 +1,9 @@
 import Button from '../components/Button.jsx'
 import ContactDetails from '../components/ContactDetails.jsx'
+import MapLinksMenu from '../components/MapLinksMenu.jsx'
 import PageHeader from '../components/PageHeader.jsx'
 import { company } from '../data/company.js'
-import { emailHref, mapHref, phoneHref } from '../utils/format.js'
+import { emailAllHref, phoneHref } from '../utils/format.js'
 import { usePageTitle } from '../utils/usePageTitle.js'
 
 export default function ContactPage() {
@@ -20,12 +21,10 @@ export default function ContactPage() {
           <ContactDetails />
           <div className="mt-12 flex flex-wrap gap-3">
             <Button href={phoneHref(company.phones[0])}>Call Us</Button>
-            <Button href={emailHref(company.email)} variant="outline">
+            <Button href={emailAllHref(company.emails)} variant="outline">
               Send an E-mail
             </Button>
-            <Button href={mapHref(company.address)} variant="outline" target="_blank" rel="noreferrer">
-              Open in Google Maps
-            </Button>
+            <MapLinksMenu />
           </div>
         </div>
       </section>
