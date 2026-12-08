@@ -1,0 +1,31 @@
+import Button from '../../components/Button.jsx'
+import ContactDetails from '../../components/ContactDetails.jsx'
+import Reveal from '../../components/Reveal.jsx'
+import SectionTitle from '../../components/SectionTitle.jsx'
+import { company } from '../../data/company.js'
+import { emailHref, phoneHref } from '../../utils/format.js'
+
+export default function ContactSection() {
+  return (
+    <section aria-labelledby="contact-title" className="section-y bg-chocolate text-cream">
+      <Reveal className="container-site">
+        <SectionTitle
+          id="contact-title"
+          eyebrow="Contact"
+          title="Get in touch with us"
+          intro="Planning a home, restaurant or showroom in Jaipur? Call or write to us to talk about your project."
+          tone="light"
+        />
+        <ContactDetails tone="light" />
+        <div className="mt-12 flex flex-wrap gap-3">
+          <Button href={phoneHref(company.phones[0])} variant="bronze">
+            Call Us
+          </Button>
+          <Button href={emailHref(company.email)} variant="light">
+            Send an E-mail
+          </Button>
+        </div>
+      </Reveal>
+    </section>
+  )
+}
