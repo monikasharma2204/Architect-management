@@ -1,5 +1,5 @@
 import { getProjectCover } from "../utils/images.js";
-import rawMaterialImage from "../assets/images/services/architecture-design.JPEG";
+import rawMaterialImage from "../assets/images/services/architecture-design.jpeg";
 
 export const services = [
   {
