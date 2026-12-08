@@ -6,6 +6,7 @@ import WorkPage from './pages/WorkPage.jsx'
 import ProjectDetailsPage from './pages/ProjectDetailsPage.jsx'
 import TeamPage from './pages/TeamPage.jsx'
 import ContactPage from './pages/ContactPage.jsx'
+import EnquiryPage from './pages/EnquiryPage.jsx'
 import ProjectLoginPage from './pages/ProjectLoginPage.jsx'
 import RoleLoginPage from './pages/RoleLoginPage.jsx'
 import NotFoundPage from './pages/NotFoundPage.jsx'
@@ -20,6 +21,7 @@ export default function App() {
         <Route path="work/:projectId" element={<ProjectDetailsPage />} />
         <Route path="team" element={<TeamPage />} />
         <Route path="contact" element={<ContactPage />} />
+        <Route path="contact/enquiry" element={<EnquiryPage />} />
         <Route path="project-login" element={<ProjectLoginPage />} />
         <Route path="project-login/:roleId" element={<RoleLoginPage />} />
         <Route path="*" element={<NotFoundPage />} />

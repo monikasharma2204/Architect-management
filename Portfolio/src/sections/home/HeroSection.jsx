@@ -31,7 +31,7 @@ export default function HeroSection() {
       <div className="container-site relative grid justify-items-start gap-6">
         <p className="eyebrow text-cream">{company.tagline}</p>
         <h1 id="hero-title" className="text-display text-white">
-          <BrandName accentClassName="text-cream" />
+          <BrandName />
         </h1>
         <p className="max-w-xl text-lg text-white/90">{company.summary}</p>
 

@@ -9,7 +9,7 @@ export const company = {
   summary:
     "Civil construction, interior execution and project management for homes, restaurants, offices, factories, and showrooms, since 1994.",
   address: "101H, A Block Extension, Mahal Yojna, Jagatpura, Jaipur",
-  emails: ["jainravi39@gmail.com", "adityamay1998@gmail.com"],
+  emails: ["jainravi39@gmail.com", "adityaconstructions1994@gmail.com"],
   phones: ["+91 98280 89058", "+91 73406 60434"],
 };
 
@@ -17,8 +17,8 @@ export const company = {
 // Google Maps share link into `mapUrl`; otherwise the address is searched.
 export const locations = [
   {
-    id: "home",
-    label: "Home",
+    id: "registered-office",
+    label: "office",
     address: company.address,
     mapUrl: "",
   },
@@ -26,8 +26,9 @@ export const locations = [
     id: "office",
     label: "Office",
     address:
-      "Thali and More Jagatpura, Plot No. 21-22, Mahal Rd, near Jagatpura Flyover, Aarti Nagar, Railway Colony, Jagatpura, Jaipur, Rajasthan 302017",
-    mapUrl: "",
+      "11 aati Nagar, jagatpura, jaipur",
+    mapUrl:
+      "https://www.google.com/maps/place/26%C2%B049'54.1%22N+75%C2%B050'33.4%22E/@26.8316909,75.8400317,17z/data=!3m1!4b1!4m4!3m3!8m2!3d26.8316909!4d75.8426066?hl=en&entry=ttu&g_ep=EgoyMDI2MTIwMi4wIKXMDSoASAFQAw%3D%3D",
   },
 ];
 

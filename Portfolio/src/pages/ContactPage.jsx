@@ -28,6 +28,21 @@ export default function ContactPage() {
           </div>
         </div>
       </section>
+
+      <section aria-labelledby="connect-title" className="bg-cream py-[clamp(3.5rem,2.5rem+4vw,6rem)]">
+        <div className="container-site flex flex-col items-start justify-between gap-8 md:flex-row md:items-center">
+          <div className="grid max-w-xl gap-3">
+            <p className="eyebrow">Start a project</p>
+            <h2 id="connect-title" className="text-title">
+              Have a site in mind?
+            </h2>
+            <p className="text-muted">Send us a few details about your project and we will get back to you.</p>
+          </div>
+          <Button to="/contact/enquiry">
+            Connect with us
+          </Button>
+        </div>
+      </section>
     </>
   )
 }

@@ -26,6 +26,9 @@ export default function ContactSection() {
             Send an E-mail
           </Button>
           <MapLinksMenu variant="light" />
+          <Button to="/contact/enquiry" variant="light">
+            Connect with us
+          </Button>
         </div>
       </Reveal>
     </section>

@@ -49,7 +49,7 @@ export default function RoleLoginPage() {
         <div className="relative flex h-full flex-col justify-end p-12 text-white">
           <p className="eyebrow text-cream">Project Login</p>
           <p className="mt-4 text-display text-white">
-            <BrandName accentClassName="text-cream" />
+            <BrandName />
           </p>
           <p className="mt-4 max-w-sm text-cream">Access for project teams working on Aditya Constructions sites.</p>
         </div>

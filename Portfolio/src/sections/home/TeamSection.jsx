@@ -5,7 +5,7 @@ import { teamMembers } from '../../data/team.js'
 
 export default function TeamSection() {
   return (
-    <section aria-labelledby="team-title" className="section-y bg-cream">
+    <section aria-labelledby="team-title" className="section-y bg-[#f6f0e7]">
       <div className="container-site">
         <SectionTitle
           id="team-title"

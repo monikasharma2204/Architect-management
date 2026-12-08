@@ -39,7 +39,7 @@ export default function Header() {
     <header className={`sticky top-0 z-50 h-19 border-b transition-colors duration-300 ease-elegant ${theme}`}>
       <div className="container-site flex h-full items-center justify-between gap-6">
         <Link to="/" className="relative z-10 text-2xl no-underline" aria-label="Aditya Constructions, home">
-          <BrandName accentClassName={isTransparent ? 'text-cream' : 'text-bronze'} />
+          <BrandName />
         </Link>
 
         <button

@@ -3,6 +3,7 @@ import { company } from '../data/company.js'
 import { mainNavigation } from '../data/navigation.js'
 import { emailHref, phoneHref } from '../utils/format.js'
 import BrandName from './BrandName.jsx'
+import Button from './Button.jsx'
 
 const linkClasses = 'no-underline transition-colors duration-300 hover:text-ivory'
 
@@ -52,6 +53,9 @@ export default function Footer() {
               </li>
             ))}
           </ul>
+          <Button to="/contact/enquiry" variant="light" className="mt-6 min-h-11 px-5">
+            Connect with us
+          </Button>
         </div>
       </div>
 
