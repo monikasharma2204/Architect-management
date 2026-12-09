@@ -18,6 +18,12 @@ export default function WorkPage() {
 
   // Only offer categories that have projects, so the filter grows with the portfolio.
   const categories = [ALL, ...PROJECT_CATEGORIES.filter((category) => projects.some((p) => p.category === category))]
+  const counts = Object.fromEntries(
+    categories.map((category) => [
+      category,
+      category === ALL ? projects.length : projects.filter((p) => p.category === category).length,
+    ]),
+  )
 
   const selectCategory = (category) =>
     setSearchParams(category === ALL ? {} : { category }, { replace: true })
@@ -31,10 +37,13 @@ export default function WorkPage() {
       />
       <section className="section-y" aria-label="All projects">
         <div className="container-site">
-          <ProjectFilter categories={categories} active={activeCategory} onSelect={selectCategory} />
-          <p className="sr-only" role="status">
-            {visibleProjects.length} projects shown
-          </p>
+          <div className="mb-[clamp(3rem,2rem+3vw,5.5rem)] flex flex-wrap items-end justify-between gap-6 border-b border-line-strong pb-4">
+            <ProjectFilter categories={categories} active={activeCategory} onSelect={selectCategory} counts={counts} />
+            <p className="pb-3 text-xs font-semibold uppercase tracking-[0.2em] text-muted" role="status">
+              Showing {String(visibleProjects.length).padStart(2, '0')}{' '}
+              {visibleProjects.length === 1 ? 'project' : 'projects'}
+            </p>
+          </div>
           <ProjectGrid key={activeCategory} projects={visibleProjects} />
         </div>
       </section>

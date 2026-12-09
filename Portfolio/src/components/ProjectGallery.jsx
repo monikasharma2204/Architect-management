@@ -72,8 +72,9 @@ export default function ProjectGallery({ images, title }) {
   return (
     <section className="grid gap-4" aria-roledescription="carousel" aria-label={`${title} photos`}>
       <div className="relative aspect-3/2 touch-pan-y bg-cream select-none" {...swipeHandlers}>
-        <button type="button" className="block size-full cursor-zoom-in" onClick={openLightbox} aria-label="View photo full screen">
-          <img src={images[activeIndex]} alt={altFor(activeIndex)} draggable="false" className="size-full object-contain" />
+        <button type="button" className="grid size-full cursor-zoom-in place-items-center" onClick={openLightbox} aria-label="View photo full screen">
+          {/* Shown at most at its own size, so small photos are not stretched and blurred */}
+          <img src={images[activeIndex]} alt={altFor(activeIndex)} draggable="false" className="max-h-full max-w-full object-contain" />
         </button>
         {stepButtons}
         <p className={countClasses} aria-live="polite">

@@ -32,7 +32,9 @@ export default function ProjectDetailsPage() {
             <h1 className="mt-3 mb-2 text-display">{project.name}</h1>
             <p className="text-muted">{project.type}</p>
           </div>
-          <p className="max-w-[24ch] font-serif text-subtitle text-chocolate italic md:text-right">“{project.tagline}”</p>
+          {project.tagline && (
+            <p className="max-w-[24ch] font-serif text-subtitle text-chocolate italic md:text-right">“{project.tagline}”</p>
+          )}
         </header>
 
         <ProjectGallery key={project.id} images={project.images} title={project.name} />
