@@ -6,8 +6,8 @@ import { projects as allProjects } from '../data/projects.js'
 // photo shape: phones show one column, tablets two, desktops a 12-column asymmetric layout.
 const LAYOUT = [
   { item: 'md:col-span-2 lg:col-span-8', image: 'aspect-4/3 md:aspect-16/10 lg:aspect-4/3' },
-  { item: 'lg:col-span-4 lg:mt-48', image: 'aspect-4/3 md:aspect-4/5 lg:aspect-3/4' },
-  { item: 'md:mt-24 lg:col-span-5 lg:mt-0', image: 'aspect-4/3 md:aspect-4/5' },
+  { item: 'lg:col-span-4 lg:mt-48', image: 'aspect-4/3 md:aspect-4/5' },
+  { item: 'md:mt-24 lg:col-span-5 lg:mt-0', image: 'aspect-4/3 md:aspect-4/5 lg:aspect-square' },
   { item: 'md:col-span-2 lg:col-span-7 lg:mt-32', image: 'aspect-4/3 md:aspect-16/10 lg:aspect-3/2' },
   { item: 'lg:col-span-12', image: 'aspect-4/3 md:aspect-4/5 lg:aspect-21/9' },
   { item: 'md:mt-24 lg:col-span-6 lg:col-start-4 lg:mt-0', image: 'aspect-4/3 md:aspect-4/5 lg:aspect-4/3' },
