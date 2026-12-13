@@ -33,7 +33,7 @@ export default function HeroSection() {
         <h1 id="hero-title" className="text-display text-white">
           <BrandName />
         </h1>
-        <p className="max-w-xl text-lg text-white/90">{company.summary}</p>
+        <p className="max-w-[850px] text-lg text-white/90">{company.summary}</p>
 
         <div className="mt-2 flex flex-wrap gap-3">
           <Button to="/work" variant="bronze">

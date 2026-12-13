@@ -7,7 +7,7 @@ export const company = {
   foundedYear: 1994,
   city: "Jaipur",
   summary:
-    "Civil construction, interior execution and project management for homes, restaurants, offices, factories, and showrooms, since 1994.",
+    "A construction company established in 1994, delivering civil construction, interior execution and project management services across residential, commercial, industrial and retail sectors.",
   address: "101H, A Block Extension, Mahal Yojna, Jagatpura, Jaipur",
   emails: ["jainravi39@gmail.com", "adityaconstructions1994@gmail.com"],
   phones: ["+91 98280 89058", "+91 73406 60434"],
@@ -25,16 +25,15 @@ export const locations = [
   {
     id: "office",
     label: "Office",
-    address:
-      "11 aati Nagar, jagatpura, jaipur",
+    address: "11 aarti Nagar, jagatpura, jaipur",
     mapUrl:
       "https://www.google.com/maps/place/26%C2%B049'54.1%22N+75%C2%B050'33.4%22E/@26.8316909,75.8400317,17z/data=!3m1!4b1!4m4!3m3!8m2!3d26.8316909!4d75.8426066?hl=en&entry=ttu&g_ep=EgoyMDI2MTIwMi4wIKXMDSoASAFQAw%3D%3D",
   },
 ];
 
 export const aboutStory = [
-  "We started in 1994 as project coordinator in various factory constructions. We expanded our work, in 2002, towards civil work of individual residential projects. We added interior work for offices, residences and showrooms both as project co-ordinator and contractor.",
-  "We are ambitious and dedicated with strong practical and technical skill and range of experience with construction engineering and project management, having a sound knowledge of designing, testing and evaluating a design’s overall effectiveness, cost, reliability, and safety. We are known for completing projects on time and within budget and which ensures professional and personal growth. We are committed towards our work and provide for high quality standard as desired by designers and client.",
+  "Aditya Constructions began its journey in 1994, undertaking project coordination for factory construction. In 2002, we expanded into residential civil construction, followed by interior execution for homes, offices and commercial spaces. Over the years, we have grown into an integrated construction and project management company.",
+  "With decades of practical experience, we bring together construction expertise, technical coordination and disciplined project management. Our focus is on quality execution, efficient planning, cost control and timely delivery, ensuring every project is managed with care and accountability.",
 ];
 
 export const milestones = [

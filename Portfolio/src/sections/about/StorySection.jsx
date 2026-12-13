@@ -10,8 +10,8 @@ export default function StorySection() {
           <h2 id="story-title" className="sr-only">
             Our story
           </h2>
-          {aboutStory.map((paragraph, index) => (
-            <p key={paragraph} className={index === 0 ? 'font-serif text-2xl leading-normal text-chocolate' : ''}>
+          {aboutStory.map((paragraph) => (
+            <p key={paragraph} className="font-serif text-2xl leading-normal text-chocolate">
               {paragraph}
             </p>
           ))}

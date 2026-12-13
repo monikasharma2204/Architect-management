@@ -34,8 +34,8 @@ export const teamMembers = [
     photoFocus: "45% 32%",
     photoZoom: 1.7,
   },
-  { id: "mahinder-singh", name: "Mahinder Singh", role: "Assistant\nProject Manager" },
-  { id: "jitender", name: "Jitender", role: "Assistant\nProject Manager" },
+  { id: "mahinder-singh", name: "Mahinder Singh", role: "SITE SUPERVISOR" },
+  { id: "jitender", name: "Jitender", role: "SITE SUPERVISOR" },
 ];
 
 // Architects we build with, shown in the Collaborators band.
