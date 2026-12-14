@@ -1,0 +1,591 @@
+// Aditya Constructions – Project Management System
+// PostgreSQL schema. Table names are snake_case (@@map); columns are camelCase.
+//
+// Conventions
+// - Every table has a UUID id, createdAt and updatedAt.
+// - Tables people can remove have deletedAt (soft delete).
+// - Approvals, notifications and activity logs point at any record through
+//   (entityType, entityId), so new modules plug in without schema changes.
+// - Files live in Google Drive; only metadata and Drive ids are stored here.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────── Access control ─────────────────────────
+
+enum UserStatus {
+  pending // created, waiting for approval
+  invited // reserved for e-mail invitations
+  active
+  suspended // temporarily blocked; can be reactivated
+  deactivated // account closed; kept for history
+}
+
+enum RoleScope {
+  global // assigned to a user directly (user_roles)
+  project // assigned to a user on one project (project_members.roleId)
+}
+
+enum PermissionEffect {
+  allow
+  deny
+}
+
+model User {
+  id                   String     @id @default(uuid()) @db.Uuid
+  name                 String
+  email                String     @unique // stored lower-case
+  username             String?    @unique // stored lower-case
+  phone                String?    @unique
+  designation          String?
+  passwordHash         String?
+  mustChangePassword   Boolean    @default(false) // set for temporary passwords
+  passwordChangedAt    DateTime?
+  failedLoginCount     Int        @default(0)
+  lockedUntil          DateTime? // temporary lock after repeated failed sign-ins
+  avatarUrl            String?
+  status               UserStatus @default(pending)
+  statusReason         String?
+  statusChangedAt      DateTime?
+  statusChangedById    String?    @db.Uuid
+  approvedAt           DateTime?
+  approvedById         String?    @db.Uuid
+  defaultProjectRoleId String?    @db.Uuid // project role used when the user is added to a project
+  tokenVersion         Int        @default(0) // bump to sign the user out everywhere
+  lastLoginAt          DateTime?
+  createdById          String?    @db.Uuid
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+  deletedAt            DateTime?
+
+  defaultProjectRole Role?  @relation("UserDefaultProjectRole", fields: [defaultProjectRoleId], references: [id], onDelete: SetNull)
+  createdBy          User?  @relation("UserCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  usersCreated       User[] @relation("UserCreatedBy")
+  approvedBy         User?  @relation("UserApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  usersApproved      User[] @relation("UserApprovedBy")
+  statusChangedBy    User?  @relation("UserStatusChangedBy", fields: [statusChangedById], references: [id], onDelete: SetNull)
+  statusChanges      User[] @relation("UserStatusChangedBy")
+
+  roles              UserRole[]
+  memberships        ProjectMember[]
+  notifications      Notification[]
+  activity           ActivityLog[]      @relation("ActivityActor")
+  projectsCreated    Project[]          @relation("ProjectCreatedBy")
+  tasksAssigned      Task[]             @relation("TaskAssignee")
+  tasksCreated       Task[]             @relation("TaskCreatedBy")
+  issuesRaised       Issue[]            @relation("IssueRaisedBy")
+  issuesAssigned     Issue[]            @relation("IssueAssignee")
+  documentsCreated   Document[]         @relation("DocumentCreatedBy")
+  revisionsUploaded  DocumentRevision[] @relation("RevisionUploadedBy")
+  approvalsRequested Approval[]         @relation("ApprovalRequestedBy")
+  approvalsAssigned  Approval[]         @relation("ApprovalAssignee")
+  approvalsDecided   Approval[]         @relation("ApprovalDecidedBy")
+  portfolioUpdates   PortfolioContent[]
+  rolesCreated       Role[]             @relation("RoleCreatedBy")
+  projectsArchived   Project[]          @relation("ProjectArchivedBy")
+  documentAccess     DocumentAccess[]
+
+  @@index([status])
+  @@map("users")
+}
+
+/// Roles are data, not code. Built-in roles carry a `key` (principal_admin, admin, architect,
+/// client, site_team, contractor) so the Server can recognise them; their permissions stay editable,
+/// except Principal Admin, which always holds every permission.
+model Role {
+  id          String    @id @default(uuid()) @db.Uuid
+  key         String?   @unique
+  name        String    @unique
+  description String?
+  scope       RoleScope @default(global)
+  isSystem    Boolean   @default(false) // seeded roles that cannot be deleted
+  createdById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  createdBy      User?            @relation("RoleCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  permissions    RolePermission[]
+  users          UserRole[]
+  members        ProjectMember[]
+  defaultFor     User[]           @relation("UserDefaultProjectRole")
+  documentAccess DocumentAccess[]
+
+  @@map("roles")
+}
+
+/// A feature area such as drawings, dsr or procurement. Can be switched off per installation.
+model AppModule {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique
+  name        String
+  description String?
+  sortOrder   Int      @default(0)
+  isEnabled   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  permissions Permission[]
+  documents   Document[]
+  activity    ActivityLog[]
+
+  @@map("modules")
+}
+
+/// One action in one module, e.g. key "drawings.approve" (module drawings, action approve).
+model Permission {
+  id          String   @id @default(uuid()) @db.Uuid
+  moduleId    String   @db.Uuid
+  key         String   @unique
+  action      String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  module          AppModule                 @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  roles           RolePermission[]
+  memberOverrides ProjectMemberPermission[]
+
+  @@unique([moduleId, action])
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String   @db.Uuid
+  permissionId String   @db.Uuid
+  createdAt    DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+/// Global (company-wide) roles of a user.
+model UserRole {
+  userId    String   @db.Uuid
+  roleId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+// ───────────────────────── Projects ─────────────────────────
+
+enum ProjectStatus {
+  planned
+  active
+  on_hold
+  completed
+  cancelled
+}
+
+enum ProjectHealth {
+  on_track
+  at_risk
+  delayed
+}
+
+model Project {
+  id               String         @id @default(uuid()) @db.Uuid
+  code             String         @unique
+  name             String
+  description      String?
+  type             String? // one of PROJECT_TYPES in src/config/projects.js
+  clientName       String?
+  location         String? // site address
+  city             String?
+  state            String?
+  floors           String? // e.g. "G+2", "B+G+10"
+  status           ProjectStatus  @default(planned)
+  health           ProjectHealth?
+  startDate        DateTime?      @db.Date
+  plannedEndDate   DateTime?      @db.Date
+  actualEndDate    DateTime?      @db.Date
+  progressPct      Int            @default(0)
+  coverDriveFileId String?
+  coverUpdatedAt   DateTime? // set when a cover image is stored in project_covers
+  driveFolderId    String?
+  archivedAt       DateTime? // archived projects are read-only and leave the dashboard
+  archivedById     String?        @db.Uuid
+  createdById      String?        @db.Uuid
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  deletedAt        DateTime?
+
+  createdBy     User?           @relation("ProjectCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  archivedBy    User?           @relation("ProjectArchivedBy", fields: [archivedById], references: [id], onDelete: SetNull)
+  cover         ProjectCover?
+  members       ProjectMember[]
+  documents     Document[]
+  tasks         Task[]
+  issues        Issue[]
+  approvals     Approval[]
+  notifications Notification[]
+  activity      ActivityLog[]
+
+  @@index([status])
+  @@index([archivedAt])
+  @@index([type])
+  @@index([city])
+  @@map("projects")
+}
+
+/// Project cover image, kept in PostgreSQL (small, resized in the browser before upload).
+model ProjectCover {
+  projectId String   @id @db.Uuid
+  mimeType  String
+  size      Int
+  data      Bytes
+  updatedAt DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("project_covers")
+}
+
+model ProjectMember {
+  id          String   @id @default(uuid()) @db.Uuid
+  projectId   String   @db.Uuid
+  userId      String   @db.Uuid
+  roleId      String?  @db.Uuid // a role with scope "project"
+  designation String?
+  joinedAt    DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  project     Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user        User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        Role?                     @relation(fields: [roleId], references: [id], onDelete: SetNull)
+  permissions ProjectMemberPermission[]
+
+  @@unique([projectId, userId])
+  @@map("project_members")
+}
+
+/// Grants or removes a single permission for one member on one project, on top of their role.
+model ProjectMemberPermission {
+  projectMemberId String           @db.Uuid
+  permissionId    String           @db.Uuid
+  effect          PermissionEffect @default(allow)
+  createdAt       DateTime         @default(now())
+
+  member     ProjectMember @relation(fields: [projectMemberId], references: [id], onDelete: Cascade)
+  permission Permission    @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([projectMemberId, permissionId])
+  @@map("project_member_permissions")
+}
+
+// ───────────────────────── Documents (Google Drive) ─────────────────────────
+
+enum DocumentStatus {
+  active
+  archived
+}
+
+/// open: anyone with the module permission on the project can see it.
+/// restricted: only users or project roles listed in document_access (and holders of drawings.manage_access).
+enum DocumentVisibility {
+  open
+  restricted
+}
+
+enum DocumentAccessLevel {
+  view
+  edit
+  deny // blocks one user even when the document is open
+}
+
+enum RevisionStatus {
+  draft
+  under_review
+  approved
+  superseded
+  rejected
+}
+
+model Document {
+  id                String             @id @default(uuid()) @db.Uuid
+  projectId         String             @db.Uuid
+  moduleId          String?            @db.Uuid
+  category          String // drawing, boq, photo, report, contract…
+  title             String
+  discipline        String? // architectural, structural, electrical, plumbing…
+  docNumber         String?
+  status            DocumentStatus     @default(active)
+  visibility        DocumentVisibility @default(open)
+  currentRevisionId String?            @unique @db.Uuid
+  createdById       String?            @db.Uuid
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  deletedAt         DateTime?
+
+  project         Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  module          AppModule?         @relation(fields: [moduleId], references: [id], onDelete: SetNull)
+  createdBy       User?              @relation("DocumentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  revisions       DocumentRevision[] @relation("DocumentRevisions")
+  currentRevision DocumentRevision?  @relation("CurrentRevision", fields: [currentRevisionId], references: [id], onDelete: SetNull)
+  access          DocumentAccess[]
+
+  @@index([projectId, category])
+  @@map("documents")
+}
+
+/// Document-level access for one user or one project role.
+model DocumentAccess {
+  id          String              @id @default(uuid()) @db.Uuid
+  documentId  String              @db.Uuid
+  userId      String?             @db.Uuid
+  roleId      String?             @db.Uuid
+  level       DocumentAccessLevel @default(view)
+  grantedById String?             @db.Uuid
+  createdAt   DateTime            @default(now())
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user     User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role     Role?    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, userId])
+  @@unique([documentId, roleId])
+  @@map("document_access")
+}
+
+model DocumentRevision {
+  id            String         @id @default(uuid()) @db.Uuid
+  documentId    String         @db.Uuid
+  revisionLabel String // V1, V2, R0, R1…
+  driveFileId   String
+  driveWebLink  String?
+  mimeType      String?
+  sizeBytes     BigInt?
+  checksum      String?
+  notes         String?
+  status        RevisionStatus @default(draft)
+  uploadedById  String?        @db.Uuid
+  uploadedAt    DateTime       @default(now())
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  document   Document  @relation("DocumentRevisions", fields: [documentId], references: [id], onDelete: Cascade)
+  uploadedBy User?     @relation("RevisionUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  currentOf  Document? @relation("CurrentRevision")
+
+  @@unique([documentId, revisionLabel])
+  @@map("document_revisions")
+}
+
+// ───────────────────────── Work ─────────────────────────
+
+enum TaskStatus {
+  todo
+  in_progress
+  in_review
+  done
+  cancelled
+}
+
+enum Priority {
+  low
+  medium
+  high
+  urgent
+}
+
+model Task {
+  id           String     @id @default(uuid()) @db.Uuid
+  projectId    String     @db.Uuid
+  parentTaskId String?    @db.Uuid
+  title        String
+  description  String?
+  assigneeId   String?    @db.Uuid
+  status       TaskStatus @default(todo)
+  priority     Priority   @default(medium)
+  startDate    DateTime?  @db.Date
+  dueDate      DateTime?  @db.Date
+  completedAt  DateTime?
+  createdById  String?    @db.Uuid
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  deletedAt    DateTime?
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent    Task?   @relation("Subtasks", fields: [parentTaskId], references: [id], onDelete: Cascade)
+  subtasks  Task[]  @relation("Subtasks")
+  assignee  User?   @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdBy User?   @relation("TaskCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([projectId, status, dueDate])
+  @@map("tasks")
+}
+
+enum IssueStatus {
+  open
+  in_progress
+  resolved
+  closed
+}
+
+enum Severity {
+  low
+  medium
+  high
+}
+
+model Issue {
+  id           String      @id @default(uuid()) @db.Uuid
+  projectId    String      @db.Uuid
+  title        String
+  description  String?
+  category     String? // electrical, plumbing, material, design…
+  severity     Severity    @default(medium)
+  status       IssueStatus @default(open)
+  raisedById   String?     @db.Uuid
+  assignedToId String?     @db.Uuid
+  raisedAt     DateTime    @default(now())
+  closedAt     DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  deletedAt    DateTime?
+
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  raisedBy   User?   @relation("IssueRaisedBy", fields: [raisedById], references: [id], onDelete: SetNull)
+  assignedTo User?   @relation("IssueAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, status])
+  @@map("issues")
+}
+
+// ───────────────────────── Cross-cutting ─────────────────────────
+
+enum ApprovalStatus {
+  pending
+  approved
+  rejected
+  returned
+}
+
+model Approval {
+  id             String         @id @default(uuid()) @db.Uuid
+  projectId      String?        @db.Uuid
+  entityType     String // document_revision, purchase_order, material_request, change_request, task…
+  entityId       String         @db.Uuid
+  title          String
+  requestedById  String?        @db.Uuid
+  assigneeUserId String?        @db.Uuid
+  assigneeRoleId String?        @db.Uuid
+  status         ApprovalStatus @default(pending)
+  decidedById    String?        @db.Uuid
+  decidedAt      DateTime?
+  remarks        String?
+  dueDate        DateTime?      @db.Date
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  project      Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requestedBy  User?    @relation("ApprovalRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  assigneeUser User?    @relation("ApprovalAssignee", fields: [assigneeUserId], references: [id], onDelete: SetNull)
+  decidedBy    User?    @relation("ApprovalDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([status, projectId])
+  @@index([entityType, entityId])
+  @@map("approvals")
+}
+
+model Notification {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  projectId  String?   @db.Uuid
+  type       String
+  title      String
+  body       String?
+  entityType String?
+  entityId   String?   @db.Uuid
+  link       String? // path in the Admin/Portal app to open
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+/// Append-only audit trail. Also feeds Recent Activity and Today's Activities.
+model ActivityLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  projectId  String?  @db.Uuid
+  moduleId   String?  @db.Uuid
+  action     String // drawing_uploaded, dsr_submitted, issue_raised…
+  entityType String?
+  entityId   String?  @db.Uuid
+  summary    String
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor   User?      @relation("ActivityActor", fields: [actorId], references: [id], onDelete: SetNull)
+  project Project?   @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  module  AppModule? @relation(fields: [moduleId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, createdAt])
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId])
+  @@map("activity_logs")
+}
+
+// ───────────────────────── Public website ─────────────────────────
+
+enum ContentStatus {
+  draft
+  published
+}
+
+/// Editable content for the Portfolio site (projects, team, services, pages).
+model PortfolioContent {
+  id          String        @id @default(uuid()) @db.Uuid
+  sectionKey  String // project, team_member, service, page…
+  slug        String
+  title       String
+  body        Json // section-specific fields
+  status      ContentStatus @default(draft)
+  sortOrder   Int           @default(0)
+  publishedAt DateTime?
+  updatedById String?       @db.Uuid
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  deletedAt   DateTime?
+
+  updatedBy User?            @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  media     PortfolioMedia[]
+
+  @@unique([sectionKey, slug])
+  @@map("portfolio_content")
+}
+
+model PortfolioMedia {
+  id          String   @id @default(uuid()) @db.Uuid
+  contentId   String   @db.Uuid
+  driveFileId String?
+  url         String?
+  altText     String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  content PortfolioContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@map("portfolio_media")
+}

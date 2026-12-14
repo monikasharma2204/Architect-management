@@ -9,6 +9,7 @@ import ContactPage from './pages/ContactPage.jsx'
 import EnquiryPage from './pages/EnquiryPage.jsx'
 import ProjectLoginPage from './pages/ProjectLoginPage.jsx'
 import RoleLoginPage from './pages/RoleLoginPage.jsx'
+import AdminRedirectPage from './pages/AdminRedirectPage.jsx'
 import NotFoundPage from './pages/NotFoundPage.jsx'
 
 export default function App() {
@@ -23,6 +24,7 @@ export default function App() {
         <Route path="contact" element={<ContactPage />} />
         <Route path="contact/enquiry" element={<EnquiryPage />} />
         <Route path="project-login" element={<ProjectLoginPage />} />
+        <Route path="project-login/admin" element={<AdminRedirectPage />} />
         <Route path="project-login/:roleId" element={<RoleLoginPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

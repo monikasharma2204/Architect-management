@@ -1,0 +1,20 @@
+{
+  "name": "aditya-constructions",
+  "private": true,
+  "description": "Runs the Portfolio website, Admin app and Server together. Each app stays in its own folder with its own package.json.",
+  "scripts": {
+    "setup": "npm install && npm --prefix Portfolio install && npm --prefix admin install && npm --prefix Server install && node scripts/setup-env.mjs",
+    "setup:env": "node scripts/setup-env.mjs",
+    "predev": "node scripts/ensure-installed.mjs && node scripts/setup-env.mjs",
+    "dev": "concurrently --names web,admin,api --prefix-colors cyan,magenta,yellow \"npm:dev:web\" \"npm:dev:admin\" \"npm:dev:api\"",
+    "dev:web": "npm --prefix Portfolio run dev",
+    "dev:admin": "npm --prefix admin run dev",
+    "dev:api": "npm --prefix Server run dev",
+    "setup:db": "npm --prefix Server run setup",
+    "admin:create": "npm --prefix Server run admin:create",
+    "build": "npm --prefix Portfolio run build && npm --prefix admin run build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5"
+  }
+}

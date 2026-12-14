@@ -1,13 +1,16 @@
 import { Link } from 'react-router-dom'
 import { padNumber } from '../utils/format.js'
 
-/** Clickable card on the Project Login page. */
+const CARD_CLASS =
+  'group relative flex h-full min-h-64 flex-col border border-line bg-white p-7 no-underline transition-[border-color,box-shadow,transform] duration-300 ease-elegant hover:-translate-y-1 hover:border-bronze hover:shadow-soft'
+
+/**
+ * Clickable card on the Project Login page. Roles with an `href` (Admin) open another app;
+ * the rest open their login page on this website.
+ */
 export default function RoleCard({ role, number }) {
-  return (
-    <Link
-      to={`/project-login/${role.id}`}
-      className="group relative flex h-full min-h-64 flex-col border border-line bg-white p-7 no-underline transition-[border-color,box-shadow,transform] duration-300 ease-elegant hover:-translate-y-1 hover:border-bronze hover:shadow-soft"
-    >
+  const content = (
+    <>
       <span className="font-serif text-lg text-bronze-deep">{padNumber(number)}</span>
       <h2 className="mt-auto pt-10 text-subtitle transition-colors duration-300 group-hover:text-bronze-deep">{role.label}</h2>
       <span aria-hidden="true" className="mt-4 block h-px w-8 bg-bronze transition-[width] duration-500 ease-elegant group-hover:w-14" />
@@ -18,6 +21,20 @@ export default function RoleCard({ role, number }) {
           →
         </span>
       </span>
+    </>
+  )
+
+  if (role.href) {
+    return (
+      <a href={role.href} className={CARD_CLASS}>
+        {content}
+      </a>
+    )
+  }
+
+  return (
+    <Link to={`/project-login/${role.id}`} className={CARD_CLASS}>
+      {content}
     </Link>
   )
 }

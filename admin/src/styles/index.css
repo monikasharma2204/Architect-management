@@ -1,0 +1,78 @@
+@import 'tailwindcss';
+
+/* Design tokens. Brand colours and fonts match Portfolio exactly;
+   the status tints below are only used for health badges and stat cards. */
+@theme {
+  /* Brand palette (same as Portfolio) */
+  --color-ivory: #f7f3eb;
+  --color-cream: #ede5d8;
+  --color-chocolate: #302116;
+  --color-bronze: #a47c52;
+  --color-charcoal: #222222;
+  --color-white: #ffffff;
+
+  --color-bronze-deep: #7a5733;
+  --color-muted: #5f544a;
+  --color-line: rgb(48 33 22 / 0.12);
+  --color-line-strong: rgb(48 33 22 / 0.24);
+
+  /* Sidebar shades of chocolate */
+  --color-sidebar: #2a1d13;
+  --color-sidebar-hover: rgb(247 243 235 / 0.07);
+  --color-sidebar-active: rgb(164 124 82 / 0.28);
+
+  /* Status tints */
+  --color-success: #3d7a44;
+  --color-success-soft: #e7f0e3;
+  --color-warning: #a86d12;
+  --color-warning-soft: #fbf0d9;
+  --color-danger: #b3432f;
+  --color-danger-soft: #f8e3dd;
+  --color-info: #5b6b7a;
+  --color-info-soft: #eceff1;
+
+  --font-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --shadow-card: 0 1px 2px rgb(48 33 22 / 0.04), 0 8px 24px -16px rgb(48 33 22 / 0.18);
+  --ease-elegant: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-ivory font-sans text-sm leading-relaxed text-charcoal antialiased;
+    /* Cormorant uses old-style figures by default; keep numbers on one baseline. */
+    font-variant-numeric: lining-nums;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-serif font-semibold text-chocolate;
+    letter-spacing: -0.01em;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-bronze;
+  }
+
+  ::selection {
+    @apply bg-bronze text-white;
+  }
+}
+
+/* Thin, quiet scrollbars for the sidebar and inner tables */
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(164 124 82 / 0.4) transparent;
+}
+
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
