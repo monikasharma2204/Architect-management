@@ -1,9 +1,7 @@
-import Button from '../../components/ui/Button'
 import Icon from '../../components/icons/Icon'
 import { DASHBOARD_WIDGETS } from '../../config/widgets'
 import PageHeader from '../../layouts/PageHeader'
 import { formatLongDate, greeting } from '../../utils/date'
-import Can from '../auth/Can'
 import { useSession } from '../auth/sessionContext'
 import { useProjectScope } from '../projects/projectScopeContext'
 
@@ -18,17 +16,10 @@ export default function DashboardPage() {
         title={`${greeting()}, ${user.name}`}
         subtitle="Here's the overall status of your projects, approvals, tasks and key updates."
         actions={
-          <>
-            <span className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-4 text-sm font-medium text-chocolate">
-              <Icon name="calendar" size={18} />
-              {formatLongDate()}
-            </span>
-            <Can permission="projects.create">
-              <Button to="/projects?new=1" variant="bronze" icon="plus">
-                Create Project
-              </Button>
-            </Can>
-          </>
+          <span className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-4 text-sm font-medium text-chocolate">
+            <Icon name="calendar" size={18} />
+            {formatLongDate()}
+          </span>
         }
       />
 

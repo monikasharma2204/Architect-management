@@ -71,24 +71,34 @@ model User {
   statusChangedBy    User?  @relation("UserStatusChangedBy", fields: [statusChangedById], references: [id], onDelete: SetNull)
   statusChanges      User[] @relation("UserStatusChangedBy")
 
-  roles              UserRole[]
-  memberships        ProjectMember[]
-  notifications      Notification[]
-  activity           ActivityLog[]      @relation("ActivityActor")
-  projectsCreated    Project[]          @relation("ProjectCreatedBy")
-  tasksAssigned      Task[]             @relation("TaskAssignee")
-  tasksCreated       Task[]             @relation("TaskCreatedBy")
-  issuesRaised       Issue[]            @relation("IssueRaisedBy")
-  issuesAssigned     Issue[]            @relation("IssueAssignee")
-  documentsCreated   Document[]         @relation("DocumentCreatedBy")
-  revisionsUploaded  DocumentRevision[] @relation("RevisionUploadedBy")
-  approvalsRequested Approval[]         @relation("ApprovalRequestedBy")
-  approvalsAssigned  Approval[]         @relation("ApprovalAssignee")
-  approvalsDecided   Approval[]         @relation("ApprovalDecidedBy")
-  portfolioUpdates   PortfolioContent[]
-  rolesCreated       Role[]             @relation("RoleCreatedBy")
-  projectsArchived   Project[]          @relation("ProjectArchivedBy")
-  documentAccess     DocumentAccess[]
+  roles                UserRole[]
+  memberships          ProjectMember[]
+  notifications        Notification[]
+  activity             ActivityLog[]              @relation("ActivityActor")
+  projectsCreated      Project[]                  @relation("ProjectCreatedBy")
+  tasksAssigned        Task[]                     @relation("TaskAssignee")
+  tasksCreated         Task[]                     @relation("TaskCreatedBy")
+  issuesRaised         Issue[]                    @relation("IssueRaisedBy")
+  issuesAssigned       Issue[]                    @relation("IssueAssignee")
+  documentsCreated     Document[]                 @relation("DocumentCreatedBy")
+  revisionsUploaded    DocumentRevision[]         @relation("RevisionUploadedBy")
+  approvalsRequested   Approval[]                 @relation("ApprovalRequestedBy")
+  approvalsAssigned    Approval[]                 @relation("ApprovalAssignee")
+  approvalsDecided     Approval[]                 @relation("ApprovalDecidedBy")
+  portfolioUpdates     PortfolioContent[]
+  rolesCreated         Role[]                     @relation("RoleCreatedBy")
+  projectsArchived     Project[]                  @relation("ProjectArchivedBy")
+  documentAccess       DocumentAccess[]
+  documentsArchived    Document[]                 @relation("DocumentArchivedBy")
+  documentsDeleted     Document[]                 @relation("DocumentDeletedBy")
+  revisionsReviewed    DocumentRevision[]         @relation("RevisionReviewedBy")
+  reviewComments       DrawingReviewComment[]     @relation("ReviewCommentAuthor")
+  storageConnections   ProjectStorageConnection[] @relation("StorageConnectedBy")
+  uploadSessions       UploadSession[]            @relation("UploadSessionUser")
+  fileTickets          FileAccessTicket[]         @relation("FileTicketUser")
+  transmittalsIssued   Transmittal[]              @relation("TransmittalIssuedBy")
+  transmittalsCreated  Transmittal[]              @relation("TransmittalCreatedBy")
+  transmittalsReceived TransmittalRecipient[]     @relation("TransmittalRecipientUser")
 
   @@index([status])
   @@map("users")
@@ -98,15 +108,16 @@ model User {
 /// client, site_team, contractor) so the Server can recognise them; their permissions stay editable,
 /// except Principal Admin, which always holds every permission.
 model Role {
-  id          String    @id @default(uuid()) @db.Uuid
-  key         String?   @unique
-  name        String    @unique
-  description String?
-  scope       RoleScope @default(global)
-  isSystem    Boolean   @default(false) // seeded roles that cannot be deleted
-  createdById String?   @db.Uuid
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id                      String           @id @default(uuid()) @db.Uuid
+  key                     String?          @unique
+  name                    String           @unique
+  description             String?
+  scope                   RoleScope        @default(global)
+  isSystem                Boolean          @default(false) // seeded roles that cannot be deleted
+  defaultDisciplineAccess DisciplineAccess @default(all) // project roles: discipline access given to new members
+  createdById             String?          @db.Uuid
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
 
   createdBy      User?            @relation("RoleCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   permissions    RolePermission[]
@@ -222,8 +233,8 @@ model Project {
   updatedAt        DateTime       @updatedAt
   deletedAt        DateTime?
 
-  createdBy     User?           @relation("ProjectCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  archivedBy    User?           @relation("ProjectArchivedBy", fields: [archivedById], references: [id], onDelete: SetNull)
+  createdBy     User?                     @relation("ProjectCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  archivedBy    User?                     @relation("ProjectArchivedBy", fields: [archivedById], references: [id], onDelete: SetNull)
   cover         ProjectCover?
   members       ProjectMember[]
   documents     Document[]
@@ -232,6 +243,9 @@ model Project {
   approvals     Approval[]
   notifications Notification[]
   activity      ActivityLog[]
+  storage       ProjectStorageConnection?
+  uploads       UploadSession[]
+  transmittals  Transmittal[]
 
   @@index([status])
   @@index([archivedAt])
@@ -254,19 +268,23 @@ model ProjectCover {
 }
 
 model ProjectMember {
-  id          String   @id @default(uuid()) @db.Uuid
-  projectId   String   @db.Uuid
-  userId      String   @db.Uuid
-  roleId      String?  @db.Uuid // a role with scope "project"
-  designation String?
-  joinedAt    DateTime @default(now())
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id                      String           @id @default(uuid()) @db.Uuid
+  projectId               String           @db.Uuid
+  userId                  String           @db.Uuid
+  roleId                  String?          @db.Uuid // a role with scope "project"
+  designation             String?
+  consultantDesignationId String?          @db.Uuid
+  disciplineAccess        DisciplineAccess @default(all)
+  joinedAt                DateTime         @default(now())
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
 
-  project     Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user        User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role        Role?                     @relation(fields: [roleId], references: [id], onDelete: SetNull)
-  permissions ProjectMemberPermission[]
+  project               Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user                  User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role                  Role?                     @relation(fields: [roleId], references: [id], onDelete: SetNull)
+  permissions           ProjectMemberPermission[]
+  consultantDesignation ConsultantDesignation?    @relation(fields: [consultantDesignationId], references: [id], onDelete: SetNull)
+  disciplines           ProjectMemberDiscipline[]
 
   @@unique([projectId, userId])
   @@map("project_members")
@@ -286,11 +304,19 @@ model ProjectMemberPermission {
   @@map("project_member_permissions")
 }
 
-// ───────────────────────── Documents (Google Drive) ─────────────────────────
+// ───────────────────────── Drawings & Documents (files in Google Drive) ─────────────────────────
 
+/// drawing: goes through the GFC lifecycle. document: other project documents (BOQ, contract, report…).
+enum DocumentKind {
+  drawing
+  document
+}
+
+/// deleted = files moved to the project's Drive Trash; the record and its audit trail are kept.
 enum DocumentStatus {
   active
   archived
+  deleted
 }
 
 /// open: anyone with the module permission on the project can see it.
@@ -306,38 +332,73 @@ enum DocumentAccessLevel {
   deny // blocks one user even when the document is open
 }
 
+/// under_review → gfc | rejected | withdrawn. An Architect upload can start as gfc or issued (non-GFC status).
+/// gfc → superseded when a newer revision becomes GFC.
 enum RevisionStatus {
-  draft
   under_review
-  approved
-  superseded
   rejected
+  withdrawn
+  gfc
+  issued
+  superseded
+}
+
+enum DisciplineAccess {
+  all
+  selected
 }
 
 model Document {
-  id                String             @id @default(uuid()) @db.Uuid
-  projectId         String             @db.Uuid
-  moduleId          String?            @db.Uuid
-  category          String // drawing, boq, photo, report, contract…
-  title             String
-  discipline        String? // architectural, structural, electrical, plumbing…
-  docNumber         String?
-  status            DocumentStatus     @default(active)
-  visibility        DocumentVisibility @default(open)
-  currentRevisionId String?            @unique @db.Uuid
-  createdById       String?            @db.Uuid
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
-  deletedAt         DateTime?
+  id                     String             @id @default(uuid()) @db.Uuid
+  projectId              String             @db.Uuid
+  moduleId               String?            @db.Uuid
+  kind                   DocumentKind       @default(drawing)
+  category               String // drawing, boq, contract, report, specification…
+  title                  String
+  description            String?
+  disciplineId           String?            @db.Uuid
+  level                  String? // floor / level, e.g. Basement, Ground, Typical
+  docNumber              String?
+  docNumberKey           String? // upper-case docNumber; unique per project among records not deleted (partial index)
+  status                 DocumentStatus     @default(active)
+  visibility             DocumentVisibility @default(open)
+  latestRevisionId       String?            @unique @db.Uuid // newest upload in any state
+  latestIssuedRevisionId String?            @unique @db.Uuid // newest GFC or Architect-issued revision
+  currentGfcRevisionId   String?            @unique @db.Uuid // the one valid GFC revision
+  nextRevisionNo         Int                @default(1)
+  lockVersion            Int                @default(0)
+  archivedAt             DateTime?
+  archivedById           String?            @db.Uuid
+  archiveReason          String?
+  deletedAt              DateTime?
+  deletedById            String?            @db.Uuid
+  deleteReason           String?
+  linkedDocumentId       String?            @db.Uuid // an instruction or document about this drawing
+  taskId                 String?            @db.Uuid
+  createdById            String?            @db.Uuid
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
 
-  project         Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  module          AppModule?         @relation(fields: [moduleId], references: [id], onDelete: SetNull)
-  createdBy       User?              @relation("DocumentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  revisions       DocumentRevision[] @relation("DocumentRevisions")
-  currentRevision DocumentRevision?  @relation("CurrentRevision", fields: [currentRevisionId], references: [id], onDelete: SetNull)
-  access          DocumentAccess[]
+  project              Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  module               AppModule?         @relation(fields: [moduleId], references: [id], onDelete: SetNull)
+  discipline           Discipline?        @relation(fields: [disciplineId], references: [id], onDelete: Restrict)
+  createdBy            User?              @relation("DocumentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  archivedBy           User?              @relation("DocumentArchivedBy", fields: [archivedById], references: [id], onDelete: SetNull)
+  deletedBy            User?              @relation("DocumentDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+  revisions            DocumentRevision[] @relation("DocumentRevisions")
+  latestRevision       DocumentRevision?  @relation("LatestRevision", fields: [latestRevisionId], references: [id], onDelete: SetNull)
+  latestIssuedRevision DocumentRevision?  @relation("LatestIssuedRevision", fields: [latestIssuedRevisionId], references: [id], onDelete: SetNull)
+  currentGfcRevision   DocumentRevision?  @relation("CurrentGfcRevision", fields: [currentGfcRevisionId], references: [id], onDelete: SetNull)
+  linkedDocument       Document?          @relation("LinkedDocuments", fields: [linkedDocumentId], references: [id], onDelete: SetNull)
+  linkedFrom           Document[]         @relation("LinkedDocuments")
+  task                 Task?              @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  access               DocumentAccess[]
+  transmittalItems     TransmittalItem[]
 
-  @@index([projectId, category])
+  @@index([projectId, kind, status, disciplineId])
+  @@index([projectId, updatedAt])
+  @@index([linkedDocumentId])
+  // Also in SQL: unique (projectId, docNumberKey) where not deleted.
   @@map("documents")
 }
 
@@ -360,28 +421,335 @@ model DocumentAccess {
   @@map("document_access")
 }
 
+/// One uploaded file. Never overwritten: a correction is a new revision.
 model DocumentRevision {
-  id            String         @id @default(uuid()) @db.Uuid
-  documentId    String         @db.Uuid
-  revisionLabel String // V1, V2, R0, R1…
-  driveFileId   String
-  driveWebLink  String?
-  mimeType      String?
-  sizeBytes     BigInt?
-  checksum      String?
-  notes         String?
-  status        RevisionStatus @default(draft)
-  uploadedById  String?        @db.Uuid
-  uploadedAt    DateTime       @default(now())
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  id               String         @id @default(uuid()) @db.Uuid
+  documentId       String         @db.Uuid
+  revisionNo       Int
+  revisionLabel    String // V1, V2…
+  status           RevisionStatus @default(under_review)
+  issueStatusId    String?        @db.Uuid // GFC, For Information, Preliminary…
+  driveFileId      String? // null once the file is moved to Drive Trash
+  fileName         String?
+  extension        String?
+  mimeType         String?
+  sizeBytes        BigInt?
+  md5Checksum      String?
+  sha256Checksum   String?
+  notes            String? // uploader's remarks
+  uploadedById     String?        @db.Uuid
+  uploaderRoleKey  String? // the uploader's role on the project at upload time
+  uploadedAt       DateTime       @default(now())
+  resubmissionOfId String?        @db.Uuid
+  reviewedById     String?        @db.Uuid
+  reviewedAt       DateTime?
+  reviewComment    String?
+  supersededAt     DateTime?
+  fileTrashedAt    DateTime? // moved to the project's Drive Trash (recoverable there for 30 days)
+  fileGoneAt       DateTime? // Drive no longer has the file (Trash emptied or past 30 days)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
-  document   Document  @relation("DocumentRevisions", fields: [documentId], references: [id], onDelete: Cascade)
-  uploadedBy User?     @relation("RevisionUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
-  currentOf  Document? @relation("CurrentRevision")
+  document         Document               @relation("DocumentRevisions", fields: [documentId], references: [id], onDelete: Cascade)
+  issueStatus      DrawingIssueStatus?    @relation(fields: [issueStatusId], references: [id], onDelete: Restrict)
+  uploadedBy       User?                  @relation("RevisionUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  reviewedBy       User?                  @relation("RevisionReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  resubmissionOf   DocumentRevision?      @relation("Resubmission", fields: [resubmissionOfId], references: [id], onDelete: SetNull)
+  resubmissions    DocumentRevision[]     @relation("Resubmission")
+  latestOf         Document?              @relation("LatestRevision")
+  latestIssuedOf   Document?              @relation("LatestIssuedRevision")
+  currentGfcOf     Document?              @relation("CurrentGfcRevision")
+  comments         DrawingReviewComment[]
+  fileTickets      FileAccessTicket[]
+  transmittalItems TransmittalItem[]
 
-  @@unique([documentId, revisionLabel])
+  @@unique([documentId, revisionNo])
+  @@index([documentId, status])
+  @@index([status, uploadedAt])
+  @@index([uploadedById, status])
+  // Also in SQL (Prisma cannot express partial indexes): one under_review revision per document.
   @@map("document_revisions")
+}
+
+/// Editable discipline list (Architectural, Structural, MEP…).
+model Discipline {
+  id        String   @id @default(uuid()) @db.Uuid
+  key       String   @unique
+  name      String   @unique
+  code      String   @unique // drawing number prefix, e.g. A, S, P
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  documents    Document[]
+  members      ProjectMemberDiscipline[]
+  designations DesignationDiscipline[]
+
+  @@map("disciplines")
+}
+
+/// Disciplines a project member may see and upload in, when their disciplineAccess is "selected".
+model ProjectMemberDiscipline {
+  projectMemberId String   @db.Uuid
+  disciplineId    String   @db.Uuid
+  createdAt       DateTime @default(now())
+
+  member     ProjectMember @relation(fields: [projectMemberId], references: [id], onDelete: Cascade)
+  discipline Discipline    @relation(fields: [disciplineId], references: [id], onDelete: Cascade)
+
+  @@id([projectMemberId, disciplineId])
+  @@map("project_member_disciplines")
+}
+
+/// Editable consultant designations (Structural Engineer, MEP Consultant, IT Consultant…).
+model ConsultantDesignation {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  description String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  disciplines DesignationDiscipline[]
+  members     ProjectMember[]
+
+  @@map("consultant_designations")
+}
+
+/// Disciplines suggested when a consultant with this designation joins a project.
+model DesignationDiscipline {
+  designationId String @db.Uuid
+  disciplineId  String @db.Uuid
+
+  designation ConsultantDesignation @relation(fields: [designationId], references: [id], onDelete: Cascade)
+  discipline  Discipline            @relation(fields: [disciplineId], references: [id], onDelete: Cascade)
+
+  @@id([designationId, disciplineId])
+  @@map("designation_disciplines")
+}
+
+/// Issue statuses an upload can carry. "gfc" and "under_review" are built in.
+model DrawingIssueStatus {
+  id                    String   @id @default(uuid()) @db.Uuid
+  key                   String   @unique
+  name                  String   @unique
+  isGfc                 Boolean  @default(false)
+  isSystem              Boolean  @default(false)
+  selectableByArchitect Boolean  @default(true) // shown in the Architect's status field
+  sortOrder             Int      @default(0)
+  isActive              Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  revisions DocumentRevision[]
+
+  @@map("drawing_issue_statuses")
+}
+
+enum ReviewAction {
+  approved
+  rejected
+  withdrawn
+  commented
+}
+
+/// Review history of a revision: decisions and comments.
+model DrawingReviewComment {
+  id         String       @id @default(uuid()) @db.Uuid
+  revisionId String       @db.Uuid
+  action     ReviewAction
+  comment    String?
+  authorId   String?      @db.Uuid
+  createdAt  DateTime     @default(now())
+
+  revision DocumentRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  author   User?            @relation("ReviewCommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([revisionId, createdAt])
+  @@map("drawing_review_comments")
+}
+
+enum StorageStatus {
+  connected
+  needs_reconnect
+  disconnected
+}
+
+/// A project's Google Drive connection. The refresh token is encrypted (AES-256-GCM) with STORAGE_TOKEN_KEY.
+model ProjectStorageConnection {
+  projectId      String        @id @db.Uuid
+  provider       String        @default("google_drive")
+  accountEmail   String
+  accountSubject String // Google account id; reconnecting must use the same account while files exist
+  encryptedToken String
+  keyVersion     Int           @default(1)
+  scopes         String
+  rootFolderId   String?
+  folderIds      Json? // { drawings: { <disciplineKey>: id }, documents: { <category>: id }, transmittals: id }
+  status         StorageStatus @default(connected)
+  lastError      String?
+  lastCheckedAt  DateTime?
+  quotaLimit     BigInt? // bytes the Google account may hold (null: Google reports no limit)
+  quotaUsage     BigInt? // bytes used across that account, Trash included
+  quotaCheckedAt DateTime?
+  connectedById  String?       @db.Uuid
+  connectedAt    DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  connectedBy User?   @relation("StorageConnectedBy", fields: [connectedById], references: [id], onDelete: SetNull)
+
+  @@map("project_storage_connections")
+}
+
+/// One-time state for the Connect Google Drive flow (state and PKCE verifier, 10 minutes).
+model OAuthState {
+  id                String    @id @default(uuid()) @db.Uuid
+  stateHash         String    @unique
+  projectId         String    @db.Uuid
+  userId            String    @db.Uuid
+  encryptedVerifier String
+  expiresAt         DateTime
+  usedAt            DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([expiresAt])
+  @@map("oauth_states")
+}
+
+enum UploadStatus {
+  open
+  uploaded
+  completed
+  cancelled
+  expired
+  failed
+}
+
+/// A resumable upload in progress. The Drive session address is encrypted and never leaves the Server.
+model UploadSession {
+  id                  String       @id @default(uuid()) @db.Uuid
+  projectId           String       @db.Uuid
+  userId              String       @db.Uuid
+  documentId          String?      @db.Uuid // set for a new revision of an existing document
+  target              Json // validated form data for the document / revision to create
+  fileName            String
+  extension           String
+  mimeType            String
+  totalBytes          BigInt
+  receivedBytes       BigInt       @default(0)
+  encryptedSessionUri String?
+  driveFileId         String?
+  md5Checksum         String?
+  sha256Checksum      String?
+  status              UploadStatus @default(open)
+  resultRevisionId    String?      @db.Uuid
+  error               String?
+  expiresAt           DateTime
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation("UploadSessionUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([status, expiresAt])
+  @@map("upload_sessions")
+}
+
+/// Single-use, 60-second download ticket bound to one user and one revision (only the hash is stored).
+model FileAccessTicket {
+  id          String    @id @default(uuid()) @db.Uuid
+  tokenHash   String    @unique
+  userId      String    @db.Uuid
+  revisionId  String    @db.Uuid
+  disposition String    @default("attachment")
+  expiresAt   DateTime
+  usedAt      DateTime?
+  ipAddress   String?
+  createdAt   DateTime  @default(now())
+
+  user     User             @relation("FileTicketUser", fields: [userId], references: [id], onDelete: Cascade)
+  revision DocumentRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("file_access_tickets")
+}
+
+enum TransmittalStatus {
+  draft
+  issued
+  cancelled
+}
+
+model Transmittal {
+  id           String            @id @default(uuid()) @db.Uuid
+  projectId    String            @db.Uuid
+  seq          Int?
+  number       String? // TR-AC001-0001, given when issued
+  subject      String
+  purpose      String // for_construction, for_information, for_approval, for_record
+  remarks      String?
+  status       TransmittalStatus @default(draft)
+  issuedAt     DateTime?
+  issuedById   String?           @db.Uuid
+  cancelReason String?
+  createdById  String?           @db.Uuid
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  project    Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  issuedBy   User?                  @relation("TransmittalIssuedBy", fields: [issuedById], references: [id], onDelete: SetNull)
+  createdBy  User?                  @relation("TransmittalCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  items      TransmittalItem[]
+  recipients TransmittalRecipient[]
+
+  @@unique([projectId, seq])
+  @@unique([projectId, number])
+  @@index([projectId, status, createdAt])
+  @@map("transmittals")
+}
+
+model TransmittalItem {
+  id            String @id @default(uuid()) @db.Uuid
+  transmittalId String @db.Uuid
+  documentId    String @db.Uuid
+  revisionId    String @db.Uuid
+  copies        Int    @default(1)
+
+  transmittal Transmittal      @relation(fields: [transmittalId], references: [id], onDelete: Cascade)
+  document    Document         @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  revision    DocumentRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+
+  @@unique([transmittalId, documentId])
+  @@map("transmittal_items")
+}
+
+model TransmittalRecipient {
+  id             String    @id @default(uuid()) @db.Uuid
+  transmittalId  String    @db.Uuid
+  userId         String?   @db.Uuid // a project member…
+  name           String? // …or an outside recipient
+  company        String?
+  acknowledgedAt DateTime?
+
+  transmittal Transmittal @relation(fields: [transmittalId], references: [id], onDelete: Cascade)
+  user        User?       @relation("TransmittalRecipientUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@map("transmittal_recipients")
+}
+
+/// Small editable settings (upload limit, revision label prefix…), one row per key.
+model AppSetting {
+  key         String   @id
+  value       Json
+  updatedById String?  @db.Uuid
+  updatedAt   DateTime @updatedAt
+
+  @@map("app_settings")
 }
 
 // ───────────────────────── Work ─────────────────────────
@@ -418,11 +786,12 @@ model Task {
   updatedAt    DateTime   @updatedAt
   deletedAt    DateTime?
 
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  parent    Task?   @relation("Subtasks", fields: [parentTaskId], references: [id], onDelete: Cascade)
-  subtasks  Task[]  @relation("Subtasks")
-  assignee  User?   @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
-  createdBy User?   @relation("TaskCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent    Task?      @relation("Subtasks", fields: [parentTaskId], references: [id], onDelete: Cascade)
+  subtasks  Task[]     @relation("Subtasks")
+  assignee  User?      @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdBy User?      @relation("TaskCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  documents Document[]
 
   @@index([projectId, status, dueDate])
   @@map("tasks")

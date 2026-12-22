@@ -4,9 +4,14 @@
  *
  * - Principal Admin always holds every permission (the seed re-syncs it) and cannot be edited.
  * - Admin starts with every permission. Only a Principal Admin can change it or assign it.
- * - Architect, Client, Site Team and Contractor are project roles: they apply on the projects
- *   a user is added to. Their permissions below are STARTING TEMPLATES ONLY, pending the
- *   client's confirmation of the final access rules.
+ * - Admin starts without drawings.approve (client rule, 17 Dec 2026: only Architects and the Principal Admin
+ *   approve drawings). A Principal Admin can give it back in Roles.
+ * - Architect, Client, Consultant, Site Team and Contractor are project roles: they apply on the projects
+ *   a user is added to. Drawings permissions follow the client-confirmed matrix (17 Dec 2026); other
+ *   modules are still starting templates.
+ * - `defaultDisciplineAccess`: what a new project member with this role gets ("selected" means only the
+ *   disciplines chosen for them).
+ * - Global roles never receive PROJECT_ONLY_PERMISSIONS (see catalogue.js).
  */
 export const PRINCIPAL_ADMIN = 'principal_admin'
 export const ADMIN = 'admin'
@@ -25,21 +30,27 @@ export const SYSTEM_ROLES = [
   {
     key: ADMIN,
     name: 'Admin',
-    description: 'Company-wide administration. Starts with full access; a Principal Admin can narrow it.',
+    description: 'Company-wide administration. Starts with full access except approving drawings; a Principal Admin can change it.',
     scope: 'global',
     permissions: 'all',
+    exclude: ['drawings.approve'],
   },
   {
     key: 'architect',
     name: 'Architect',
-    description: 'Project role (starting template).',
+    description: 'Project role. Uploads go live as GFC; approves other people\'s drawings.',
     scope: 'project',
     permissions: [
       'dashboard.view',
       'projects.view',
       'drawings.view',
       'drawings.upload',
-      'drawings.review',
+      'drawings.upload_gfc',
+      'drawings.view_unreleased',
+      'drawings.approve',
+      'drawings.transmit',
+      'drawings.documents_view',
+      'drawings.documents_upload',
       'tasks.view',
       'tasks.create',
       'tasks.edit',
@@ -53,19 +64,50 @@ export const SYSTEM_ROLES = [
   {
     key: 'client',
     name: 'Client',
-    description: 'Project role (starting template).',
-    scope: 'project',
-    permissions: ['dashboard.view', 'projects.view', 'drawings.view', 'dsr.view', 'schedule.view', 'issues.view', 'approvals.view'],
-  },
-  {
-    key: 'site_team',
-    name: 'Site Team',
-    description: 'Project role (starting template).',
+    description: 'Project role. Uploads go to review; sees drawings under review.',
     scope: 'project',
     permissions: [
       'dashboard.view',
       'projects.view',
       'drawings.view',
+      'drawings.upload',
+      'drawings.view_unreleased',
+      'drawings.documents_view',
+      'drawings.documents_upload',
+      'dsr.view',
+      'schedule.view',
+      'issues.view',
+      'approvals.view',
+    ],
+  },
+  {
+    key: 'consultant',
+    name: 'Consultant',
+    description: 'Project role: structural, MEP, IT and other consultants. Sees only their own unapproved drawings.',
+    scope: 'project',
+    defaultDisciplineAccess: 'selected',
+    permissions: [
+      'dashboard.view',
+      'projects.view',
+      'drawings.view',
+      'drawings.upload',
+      'drawings.documents_view',
+      'drawings.documents_upload',
+      'issues.view',
+      'issues.create',
+    ],
+  },
+  {
+    key: 'site_team',
+    name: 'Site Team',
+    description: 'Project role (starting template). Sees only current GFC drawings.',
+    scope: 'project',
+    defaultDisciplineAccess: 'selected',
+    permissions: [
+      'dashboard.view',
+      'projects.view',
+      'drawings.view',
+      'drawings.documents_view',
       'dsr.view',
       'dsr.create',
       'manpower.view',
@@ -83,8 +125,9 @@ export const SYSTEM_ROLES = [
   {
     key: 'contractor',
     name: 'Contractor',
-    description: 'Project role (starting template).',
+    description: 'Project role (starting template). Sees only current GFC drawings.',
     scope: 'project',
+    defaultDisciplineAccess: 'selected',
     permissions: ['dashboard.view', 'projects.view', 'drawings.view', 'tasks.view', 'tasks.edit', 'issues.view', 'issues.create'],
   },
 ]

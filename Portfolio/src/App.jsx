@@ -11,6 +11,7 @@ import ProjectLoginPage from './pages/ProjectLoginPage.jsx'
 import RoleLoginPage from './pages/RoleLoginPage.jsx'
 import AdminRedirectPage from './pages/AdminRedirectPage.jsx'
 import NotFoundPage from './pages/NotFoundPage.jsx'
+import PrivacyPolicyPage from './pages/PrivacyPolicyPage.jsx'
 
 export default function App() {
   return (
@@ -26,6 +27,7 @@ export default function App() {
         <Route path="project-login" element={<ProjectLoginPage />} />
         <Route path="project-login/admin" element={<AdminRedirectPage />} />
         <Route path="project-login/:roleId" element={<RoleLoginPage />} />
+        <Route path="privacy-policy" element={<PrivacyPolicyPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

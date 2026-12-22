@@ -2,6 +2,8 @@ import { Route, Routes } from "react-router-dom";
 import { MODULES } from "../config/modules";
 import RequirePermission from "../features/auth/RequirePermission";
 import DashboardPage from "../features/dashboard/DashboardPage";
+import DrawingDetailPage from "../features/drawings/DrawingDetailPage";
+import DrawingsPage from "../features/drawings/DrawingsPage";
 import ModulePlaceholderPage from "../features/modules/ModulePlaceholderPage";
 import NotFoundPage from "../features/modules/NotFoundPage";
 import ProjectDetailPage from "../features/projects/ProjectDetailPage";
@@ -15,6 +17,7 @@ import AdminLayout from "../layouts/AdminLayout";
 const PAGES = {
   dashboard: DashboardPage,
   projects: ProjectsPage,
+  drawings: DrawingsPage,
   users: UsersPage,
 };
 
@@ -24,6 +27,11 @@ const SUB_PAGES = [
     path: "/projects/:projectId",
     permission: "projects.view",
     Page: ProjectDetailPage,
+  },
+  {
+    path: "/drawings/:documentId",
+    permission: "drawings.view",
+    Page: DrawingDetailPage,
   },
   { path: "/users/roles", permission: "roles.view", Page: RolesPage },
   { path: "/users/audit", permission: "audit.view", Page: AuditLogPage },

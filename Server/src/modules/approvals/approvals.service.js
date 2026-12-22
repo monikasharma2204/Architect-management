@@ -17,13 +17,10 @@ export const DECISION_PERMISSIONS = {
 }
 
 /** What happens to the underlying record when a decision is made. */
-const APPLY_DECISION = {
-  document_revision: (tx, approval, decision) =>
-    tx.documentRevision.update({
-      where: { id: approval.entityId },
-      data: { status: decision === 'approved' ? 'approved' : decision === 'rejected' ? 'rejected' : 'draft' },
-    }),
-}
+const APPLY_DECISION = {}
+
+/** Types decided on their own module's screen, with its own rules (drawings: GFC, supersede, comments). */
+const DECIDED_ELSEWHERE = { document_revision: 'Drawings are approved or rejected on the drawing page.' }
 
 export const approvalSelect = {
   id: true,
@@ -54,6 +51,7 @@ export async function decide(req, id, { decision, remarks }) {
   const approval = await prisma.approval.findUnique({ where: { id } })
   if (!approval) throw notFound('Approval not found')
   if (approval.status !== 'pending') throw badRequest('This item has already been decided')
+  if (DECIDED_ELSEWHERE[approval.entityType]) throw badRequest(DECIDED_ELSEWHERE[approval.entityType])
 
   await requirePermission(req, DECISION_PERMISSIONS[approval.entityType] ?? 'approvals.decide', approval.projectId ?? undefined)
 

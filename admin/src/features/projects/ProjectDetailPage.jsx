@@ -27,6 +27,7 @@ import { MemberFormModal, MemberPermissionsModal } from './MemberModals'
 import ProjectCover from './ProjectCover'
 import { progressTone, projectPlace } from './projectDisplay'
 import ProjectFormModal from './ProjectFormModal'
+import StorageCard from './StorageCard'
 import { ArchiveDialog } from './ProjectsPage'
 import { useProjectScope } from './projectScopeContext'
 
@@ -151,6 +152,7 @@ export default function ProjectDetailPage() {
       )}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <div className="min-w-0 space-y-6">
         <Card className="p-4 sm:p-5">
           <ProjectCover project={p} className="mb-4 aspect-[16/9] w-full" />
           <SectionHeader icon="info" title="Overview" />
@@ -173,6 +175,8 @@ export default function ProjectDetailPage() {
           </dl>
           {p.description && <p className="mt-4 whitespace-pre-line border-t border-line pt-4 text-sm text-charcoal">{p.description}</p>}
         </Card>
+        <StorageCard project={p} />
+        </div>
 
         <Card className="p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">

@@ -9,7 +9,25 @@
 export const CATALOGUE = [
   { key: 'dashboard', name: 'Dashboard', actions: ['view'] },
   { key: 'projects', name: 'Projects', actions: ['view', 'view_all', 'create', 'edit', 'archive', 'delete', 'manage_members', 'approve'] },
-  { key: 'drawings', name: 'Drawings & Documents', actions: ['view', 'upload', 'review', 'approve', 'delete', 'manage_access'] },
+  {
+    key: 'drawings',
+    name: 'Drawings & Documents',
+    actions: [
+      'view', // register and current GFC drawings in permitted disciplines
+      'upload', // upload drawings and new revisions
+      'upload_gfc', // own uploads go live as GFC (project roles only, never Principal Admin / Admin)
+      'view_unreleased', // every Under Review, Rejected and non-GFC drawing on the project
+      'approve', // approve (becomes GFC) or reject
+      'view_history', // open and download superseded / older revisions
+      'archive', // archive and restore
+      'delete', // permanently delete archived documents (files go to the project's Drive Trash)
+      'manage_access', // restrict single documents to named people or roles
+      'transmit', // create drawing transmittals
+      'documents_view', // other project documents (BOQ, contracts, reports)
+      'documents_upload',
+      'settings', // disciplines, consultant designations, issue statuses, upload limit
+    ],
+  },
   { key: 'dsr', name: 'Daily Site Reports (DSR)', actions: ['view', 'create', 'edit', 'approve'] },
   { key: 'manpower', name: 'Manpower', actions: ['view', 'edit'] },
   { key: 'tasks', name: 'Tasks & Work', actions: ['view', 'create', 'edit', 'approve', 'delete'] },
@@ -28,3 +46,13 @@ export const CATALOGUE = [
   { key: 'website', name: 'Website Management', actions: ['view', 'edit'] },
   { key: 'settings', name: 'Settings', actions: ['view', 'edit'] },
 ]
+
+/**
+ * Permissions that can only be given through a project role or a project-level override, never to a
+ * global role. "Uploads go live as GFC" belongs to the Architect's role on a project; Principal Admin and
+ * Admin uploads always go to review.
+ */
+export const PROJECT_ONLY_PERMISSIONS = ['drawings.upload_gfc']
+
+/** Permissions removed once from older installs (replaced by newer keys). */
+export const RETIRED_PERMISSIONS = { 'drawings.review': 'drawings.view_unreleased' }

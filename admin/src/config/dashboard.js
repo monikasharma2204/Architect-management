@@ -14,7 +14,7 @@ export const STAT_CARDS = [
 
 /** Pending Actions. `key` matches an item from GET /dashboard/pending-actions. */
 export const PENDING_ACTIONS = {
-  review_drawings: { verb: 'Review', noun: ['drawing', 'drawings'], icon: 'drawing', to: '/drawings', permission: 'drawings.review' },
+  review_drawings: { verb: 'Review', noun: ['drawing', 'drawings'], icon: 'drawing', to: '/drawings?tab=review', permission: 'drawings.approve' },
   approve_tasks: { verb: 'Approve', noun: ['task', 'tasks'], icon: 'check-square', to: '/tasks', permission: 'tasks.approve' },
   close_issues: { verb: 'Close', noun: ['issue', 'issues'], icon: 'alert', to: '/issues', permission: 'issues.close' },
   process_purchase_orders: { verb: 'Process', noun: ['purchase order', 'purchase orders'], icon: 'cart', to: '/procurement', permission: 'procurement.process' },
@@ -33,10 +33,11 @@ export const ACTIVITY_TYPES = {
 
 /** Icon and module link for each approval type. */
 export const APPROVAL_TYPES = {
-  drawing: { icon: 'drawing', to: '/drawings' },
-  purchase_order: { icon: 'cart', to: '/procurement' },
-  material_request: { icon: 'cubes', to: '/materials' },
-  change_request: { icon: 'swap', to: '/projects' },
+  drawing: { icon: 'drawing', label: 'Drawing', to: (item) => (item.documentId ? `/drawings/${item.documentId}` : '/drawings?tab=review') },
+  purchase_order: { icon: 'cart', label: 'Purchase order', to: () => '/procurement' },
+  material_request: { icon: 'cubes', label: 'Material request', to: () => '/materials' },
+  change_request: { icon: 'swap', label: 'Change request', to: (item) => (item.projectId ? `/projects/${item.projectId}` : '/projects') },
+  task: { icon: 'check-square', label: 'Task', to: () => '/tasks' },
 }
 
 /** Project health label -> badge and bar colour. The Server decides the health. */

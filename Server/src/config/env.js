@@ -14,8 +14,20 @@ const schema = z.object({
   LOGIN_RATE_LIMIT: z.coerce.number().int().positive().default(20),
   DASHBOARD_STARTING_SOON_DAYS: z.coerce.number().int().positive().default(30),
   DASHBOARD_NEAR_COMPLETION_PCT: z.coerce.number().int().min(1).max(100).default(85),
-  GOOGLE_SERVICE_ACCOUNT_FILE: z.string().optional(),
-  GOOGLE_DRIVE_ROOT_FOLDER_ID: z.string().optional(),
+  // Hard ceiling for uploads; the editable limit (Drawings → Settings, 100 MB to start) cannot exceed it.
+  UPLOAD_MAX_BYTES_CEILING: z.coerce.number().int().positive().default(500 * 1024 * 1024),
+  // Google Drive (one Google account per project, connected by the Principal Admin). Filled in Phase 2.
+  GOOGLE_OAUTH_CLIENT_ID: z.string().optional(),
+  GOOGLE_OAUTH_CLIENT_SECRET: z.string().optional(),
+  // Must match the redirect address set on the Google Cloud OAuth client, e.g.
+  // http://localhost:4000/api/v1/storage/google/callback
+  GOOGLE_OAUTH_REDIRECT_URI: z.string().url().optional(),
+  // 32-byte key (64 hex characters) that encrypts stored Drive tokens.
+  STORAGE_TOKEN_KEY: z.string().regex(/^[0-9a-f]{64}$/i, 'STORAGE_TOKEN_KEY must be 64 hex characters').optional(),
+  // "fake" keeps files in memory instead of Google Drive (automated tests, demos without a Google account).
+  STORAGE_DRIVER: z.enum(['google', 'fake']).default('google'),
+  // Where the Admin app runs, for the redirect back after connecting Google Drive. Defaults to the first CORS origin.
+  ADMIN_APP_URL: z.string().url().optional(),
 })
 
 const parsed = schema
@@ -37,3 +49,4 @@ export const env = {
   isProduction: parsed.data.NODE_ENV === 'production',
   corsOrigins: parsed.data.CORS_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean),
 }
+env.adminAppUrl = (parsed.data.ADMIN_APP_URL ?? env.corsOrigins[0]).replace(/\/+$/, '')

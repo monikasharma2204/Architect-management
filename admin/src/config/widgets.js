@@ -22,13 +22,17 @@ import TodaysActivitiesWidget from '../features/dashboard/widgets/TodaysActiviti
  */
 export const DASHBOARD_WIDGETS = [
   { key: 'stats', component: StatCards, permission: 'projects.view', span: '@2xl:col-span-2 @5xl:col-span-12' },
+  // Row 2 (reference layout): progress · project status · approvals
   { key: 'overallProgress', component: OverallProgressWidget, permission: 'projects.view', span: '@5xl:col-span-3' },
   { key: 'projectStatus', component: ProjectStatusWidget, permission: 'projects.view', span: '@2xl:col-span-2 @5xl:col-span-5' },
   { key: 'pendingApprovals', component: PendingApprovalsWidget, permission: 'approvals.view', span: '@5xl:col-span-4' },
-  { key: 'pendingActions', component: PendingActionsWidget, permission: 'dashboard.view', span: '@5xl:col-span-4' },
-  { key: 'todaysActivities', component: TodaysActivitiesWidget, permission: 'activity.view', span: '@5xl:col-span-4' },
-  { key: 'keyAlerts', component: KeyAlertsWidget, permission: 'dashboard.view', span: '@2xl:col-span-2 @5xl:col-span-4' },
-  { key: 'overdueTasks', component: OverdueTasksWidget, permission: 'tasks.view', span: '@5xl:col-span-6' },
-  { key: 'openIssues', component: OpenIssuesWidget, permission: 'issues.view', span: '@5xl:col-span-6' },
+  // Row 3: alerts · overdue tasks · open issues
+  { key: 'keyAlerts', component: KeyAlertsWidget, permission: 'dashboard.view', span: '@5xl:col-span-4' },
+  { key: 'overdueTasks', component: OverdueTasksWidget, permission: 'tasks.view', span: '@5xl:col-span-4' },
+  { key: 'openIssues', component: OpenIssuesWidget, permission: 'issues.view', span: '@2xl:col-span-2 @5xl:col-span-4' },
+  // Row 4: work waiting on you · today's updates
+  { key: 'pendingActions', component: PendingActionsWidget, permission: 'dashboard.view', span: '@5xl:col-span-6' },
+  { key: 'todaysActivities', component: TodaysActivitiesWidget, permission: 'activity.view', span: '@5xl:col-span-6' },
+  // Row 5: timeline
   { key: 'recentActivity', component: RecentActivityWidget, permission: 'activity.view', span: '@2xl:col-span-2 @5xl:col-span-12' },
 ]

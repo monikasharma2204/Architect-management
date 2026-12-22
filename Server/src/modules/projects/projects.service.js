@@ -156,8 +156,8 @@ async function resolveTeam(req, members) {
     if (!user) throw badRequest('One of the selected people no longer exists')
     if (user.status === 'deactivated') throw badRequest(`${user.name} is deactivated and cannot be added to projects`)
     const roleId = member.roleId === undefined ? user.defaultProjectRoleId : member.roleId
-    await assertProjectRole(roleId)
-    team.push({ userId: user.id, roleId: roleId ?? null })
+    const disciplineAccess = await assertProjectRole(roleId)
+    team.push({ userId: user.id, roleId: roleId ?? null, disciplineAccess })
   }
   return team
 }
@@ -286,21 +286,27 @@ export async function setArchived(req, projectId, archive, reason) {
 const memberSelect = {
   id: true,
   designation: true,
+  disciplineAccess: true,
+  consultantDesignation: { select: { id: true, name: true } },
+  disciplines: { select: { discipline: { select: { id: true, key: true, name: true, code: true } } } },
   joinedAt: true,
   user: { select: { id: true, name: true, email: true, avatarUrl: true, status: true } },
   role: { select: { id: true, key: true, name: true } },
   permissions: { select: { effect: true, permission: { select: { key: true } } } },
 }
 
-const toMember = ({ permissions, ...member }) => ({
+const toMember = ({ permissions, disciplines, ...member }) => ({
   ...member,
+  disciplines: disciplines.map((d) => d.discipline),
   overrides: permissions.map((p) => ({ permissionKey: p.permission.key, effect: p.effect })),
 })
 
+/** Checks the role is a project role and returns the discipline access its new members start with. */
 async function assertProjectRole(roleId) {
-  if (!roleId) return
+  if (!roleId) return 'all'
   const role = await prisma.role.findUnique({ where: { id: roleId } })
   if (!role || role.scope !== 'project') throw badRequest('Role must be a project role')
+  return role.defaultDisciplineAccess
 }
 
 async function assertWritable(project) {
@@ -323,8 +329,8 @@ export async function addMember(req, projectId, data) {
   if (exists) throw conflict(`${user.name} is already on this project`)
 
   const roleId = data.roleId === undefined ? user.defaultProjectRoleId : data.roleId
-  await assertProjectRole(roleId)
-  const member = await prisma.projectMember.create({ data: { ...data, roleId, projectId }, select: memberSelect })
+  const disciplineAccess = await assertProjectRole(roleId)
+  const member = await prisma.projectMember.create({ data: { ...data, roleId, projectId, disciplineAccess }, select: memberSelect })
   await audit(req, { projectId, moduleKey: 'projects', action: 'member_added', entityType: 'project_member', entityId: member.id, summary: `${member.user.name} added to ${project.name}${member.role ? ` as ${member.role.name}` : ''}`, metadata: { userId: user.id, roleId } })
   return toMember(member)
 }

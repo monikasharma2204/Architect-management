@@ -30,11 +30,12 @@ export const getProgress = pick(async (projectId) => {
     const done = project.progress
     return {
       overall: done,
+      projectCount: 1,
       segments: [
         { key: 'completed', label: 'Completed', value: done },
-        { key: 'in_progress', label: 'In Progress', value: Math.round((100 - done) * 0.6) },
-        { key: 'pending', label: 'Pending / Yet to Start', value: 100 - done - Math.round((100 - done) * 0.6) },
+        { key: 'remaining', label: 'Remaining', value: 100 - done },
       ],
+      tasks: null,
     }
   }
   return mock.mockProgress.all
@@ -50,7 +51,7 @@ export const getProjectStatus = pick(async (projectId) => {
 
 export const getPendingApprovals = pick(async (projectId) => {
   await delay()
-  const items = forProject(mock.mockApprovals(), projectId)
+  const items = forProject(mock.mockApprovals(), projectId).map((item) => ({ canDecide: true, ...item }))
   return { total: items.length, items: items.slice(0, 4) }
 }, get('pending-approvals'))
 

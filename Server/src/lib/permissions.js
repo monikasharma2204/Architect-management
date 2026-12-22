@@ -1,3 +1,4 @@
+import { PROJECT_ONLY_PERMISSIONS } from '../config/catalogue.js'
 import { prisma } from '../config/db.js'
 import { forbidden } from './httpError.js'
 
@@ -24,7 +25,8 @@ async function loadGlobal(userId) {
     },
     select: { key: true },
   })
-  return new Set(rows.map((row) => row.key))
+  // Project-only permissions (e.g. drawings.upload_gfc) never come from a global role.
+  return new Set(rows.map((row) => row.key).filter((key) => !PROJECT_ONLY_PERMISSIONS.includes(key)))
 }
 
 const READ_ONLY_KEEP = (key) => key.endsWith('.view') || key.endsWith('.view_all') || key === 'projects.archive'

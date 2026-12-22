@@ -38,7 +38,7 @@ async function refreshAccessToken() {
  * On a 401 it refreshes the access token once and retries.
  * Pass `withMeta: true` for paged lists to get { data, meta }.
  */
-export async function apiRequest(path, { method = 'GET', query, body, signal, retry = true, withMeta = false, responseType = 'json' } = {}) {
+export async function apiRequest(path, { method = 'GET', query, body, signal, headers, retry = true, withMeta = false, responseType = 'json' } = {}) {
   if (!env.apiBaseUrl) {
     throw new ApiError('The Server address is not set. Add VITE_API_BASE_URL to the Admin app settings (see .env.example).', {
       code: 'CONFIG_MISSING',
@@ -61,6 +61,7 @@ export async function apiRequest(path, { method = 'GET', query, body, signal, re
         Accept: 'application/json',
         ...(isFile ? { 'Content-Type': body.type } : body ? { 'Content-Type': 'application/json' } : {}),
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...headers,
       },
       body: isFile ? body : body ? JSON.stringify(body) : undefined,
     })
@@ -70,7 +71,7 @@ export async function apiRequest(path, { method = 'GET', query, body, signal, re
   }
 
   if (response.status === 401 && retry && !path.startsWith('/auth/') && (await refreshAccessToken())) {
-    return apiRequest(path, { method, query, body, signal, retry: false, withMeta, responseType })
+    return apiRequest(path, { method, query, body, signal, headers, retry: false, withMeta, responseType })
   }
 
   if (responseType === 'blob' && response.ok) return response.blob()

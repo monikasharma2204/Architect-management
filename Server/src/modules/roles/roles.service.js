@@ -1,6 +1,7 @@
 import { prisma } from '../../config/db.js'
 import { audit } from '../../lib/activity.js'
 import { isPrincipalAdmin, isProtectedRoleKey, PRINCIPAL_ADMIN } from '../../lib/adminGuard.js'
+import { PROJECT_ONLY_PERMISSIONS } from '../../config/catalogue.js'
 import { SYSTEM_ROLES } from '../../config/systemRoles.js'
 import { badRequest, conflict, forbidden, notFound } from '../../lib/httpError.js'
 
@@ -61,6 +62,14 @@ async function resolvePermissions(keys) {
   return permissions
 }
 
+/** Some permissions only make sense on a project (e.g. "uploads go live as GFC"). */
+function assertScopeAllows(scope, keys) {
+  const projectOnly = keys.filter((key) => PROJECT_ONLY_PERMISSIONS.includes(key))
+  if (scope === 'global' && projectOnly.length) {
+    throw badRequest('These permissions can only be given to project roles', projectOnly)
+  }
+}
+
 async function assertNameFree(name, exceptId) {
   const clash = await prisma.role.findFirst({ where: { name: { equals: name, mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : {}) } })
   if (clash) throw conflict('A role with this name already exists')
@@ -68,6 +77,7 @@ async function assertNameFree(name, exceptId) {
 
 export async function createRole(req, { permissionKeys, ...data }) {
   await assertNameFree(data.name)
+  assertScopeAllows(data.scope ?? 'global', permissionKeys)
   const permissions = await resolvePermissions(permissionKeys)
   const role = await prisma.$transaction(async (tx) => {
     const row = await tx.role.create({
@@ -108,6 +118,7 @@ export async function setRolePermissions(req, id, permissionKeys) {
   const role = await loadRole(id)
   if (role.key === PRINCIPAL_ADMIN) throw badRequest('Principal Admin always has every permission')
   await assertCanEditRole(req, role)
+  assertScopeAllows(role.scope, permissionKeys)
   const permissions = await resolvePermissions(permissionKeys)
 
   const before = (await prisma.rolePermission.findMany({ where: { roleId: id }, select: { permission: { select: { key: true } } } })).map((r) => r.permission.key)

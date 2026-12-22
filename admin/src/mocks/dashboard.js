@@ -1,20 +1,21 @@
 import { formatDate } from '../utils/date'
 import { daysFromToday, minutesAgo } from './helpers'
 
-/** Overall progress of work items across active projects (GET /dashboard/progress). */
+/** Overall progress (GET /dashboard/progress): average of active projects' progress, plus real task counts. */
 export const mockProgress = {
   all: {
-    overall: 72,
+    overall: 52,
+    projectCount: 3,
     segments: [
-      { key: 'completed', label: 'Completed', value: 72 },
-      { key: 'in_progress', label: 'In Progress', value: 18 },
-      { key: 'pending', label: 'Pending / Yet to Start', value: 10 },
+      { key: 'completed', label: 'Completed', value: 52 },
+      { key: 'remaining', label: 'Remaining', value: 48 },
     ],
+    tasks: { total: 12, done: 5, inProgress: 4, notStarted: 3 },
   },
 }
 
 export const mockApprovals = () => [
-  { id: 'ap-1', projectId: 'p-a', type: 'drawing', title: 'Drawing – Plumbing Layout (V8)', site: 'Site A', meta: `Uploaded ${formatDate(daysFromToday(-1))}`, action: 'review' },
+  { id: 'ap-1', projectId: 'p-a', type: 'drawing', title: 'Drawing – Plumbing Layout (V8)', site: 'Site A', requestedBy: 'Architect Team', createdAt: daysFromToday(-1), canDecide: true, action: 'review' },
   { id: 'ap-2', projectId: 'p-c', type: 'purchase_order', title: 'Purchase Order – PO-278', site: 'Site C', amount: 1875000, action: 'review' },
   { id: 'ap-3', projectId: 'p-b', type: 'material_request', title: 'Material Request – Steel (12 MT)', site: 'Site B', meta: `Required by ${formatDate(daysFromToday(2))}`, action: 'approve' },
   { id: 'ap-4', projectId: 'p-a', type: 'change_request', title: 'Change Request – Wall Layout', site: 'Site A', meta: 'Revised scope and cost', action: 'review' },

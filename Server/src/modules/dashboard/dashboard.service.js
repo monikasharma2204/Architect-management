@@ -3,7 +3,7 @@ import { env } from '../../config/env.js'
 import { addDays, startOfToday } from '../../lib/dates.js'
 import { accessibleProjectIds, hasPermission, permittedProjectScope } from '../../lib/permissions.js'
 import { listActivity } from '../activity/activity.service.js'
-import { approvalSelect } from '../approvals/approvals.service.js'
+import { approvalSelect, DECISION_PERMISSIONS } from '../approvals/approvals.service.js'
 
 /**
  * Data for the Admin dashboard. Each function matches one widget and one endpoint.
@@ -40,27 +40,33 @@ export async function getStats(req, projectId) {
   return { total, active, startingSoon, nearCompletion, completed }
 }
 
-/** Share of tasks done, in progress and not started across active projects. */
+/**
+ * Overall progress = the average progress (projects.progressPct, set on each project) of the active
+ * projects in scope. The work-item breakdown comes from real tasks and is left out when there are none.
+ */
 export async function getProgress(req, projectId) {
-  const projects = await projectWhere(req, projectId)
-  const groups = await prisma.task.groupBy({
-    by: ['status'],
-    where: { deletedAt: null, status: { not: 'cancelled' }, project: { ...projects, status: 'active' } },
-    _count: { _all: true },
-  })
+  const projects = { ...(await projectWhere(req, projectId)), status: 'active' }
+  const [agg, groups] = await Promise.all([
+    prisma.project.aggregate({ where: projects, _avg: { progressPct: true }, _count: { _all: true } }),
+    prisma.task.groupBy({
+      by: ['status'],
+      where: { deletedAt: null, status: { not: 'cancelled' }, project: projects },
+      _count: { _all: true },
+    }),
+  ])
+  if (!agg._count._all) return null
+
+  const overall = Math.round(agg._avg.progressPct ?? 0)
   const count = (statuses) => groups.filter((g) => statuses.includes(g.status)).reduce((sum, g) => sum + g._count._all, 0)
   const total = count(['todo', 'in_progress', 'in_review', 'done'])
-  if (!total) return null
-
-  const completed = Math.round((count(['done']) / total) * 100)
-  const inProgress = Math.round((count(['in_progress', 'in_review']) / total) * 100)
   return {
-    overall: completed,
+    overall,
+    projectCount: agg._count._all,
     segments: [
-      { key: 'completed', label: 'Completed', value: completed },
-      { key: 'in_progress', label: 'In Progress', value: inProgress },
-      { key: 'pending', label: 'Pending / Yet to Start', value: Math.max(0, 100 - completed - inProgress) },
+      { key: 'completed', label: 'Completed', value: overall },
+      { key: 'remaining', label: 'Remaining', value: 100 - overall },
     ],
+    tasks: total ? { total, done: count(['done']), inProgress: count(['in_progress', 'in_review']), notStarted: count(['todo']) } : null,
   }
 }
 
@@ -68,38 +74,55 @@ export async function getProjectStatus(req, projectId) {
   const rows = await prisma.project.findMany({
     where: { ...(await projectWhere(req, projectId)), status: 'active' },
     orderBy: { name: 'asc' },
-    take: 8,
-    select: { id: true, code: true, name: true, type: true, status: true, health: true, progressPct: true, coverDriveFileId: true },
+    take: 6,
+    select: { id: true, code: true, name: true, type: true, city: true, status: true, health: true, progressPct: true, coverUpdatedAt: true },
   })
-  return rows.map(({ progressPct, coverDriveFileId, ...p }) => ({
+  return rows.map(({ progressPct, coverUpdatedAt, ...p }) => ({
     ...p,
-    health: p.health ?? 'on_track',
+    // Health is set by people on the project (Projects → Edit). Never guessed from progress.
+    health: p.health ?? null,
     progress: progressPct,
-    thumbnailUrl: null, // served from Drive once the integration is live (coverDriveFileId)
-    hasCover: Boolean(coverDriveFileId),
+    hasCover: Boolean(coverUpdatedAt),
+    coverVersion: coverUpdatedAt ? coverUpdatedAt.getTime() : null,
   }))
 }
 
 const APPROVAL_DISPLAY_TYPE = { document_revision: 'drawing' }
 
+/**
+ * Pending approvals in scope. Each item says whether the signed-in user may decide it on its project
+ * (drawings: drawings.approve; purchase orders: procurement.approve…), so Review buttons follow permissions.
+ */
 export async function getPendingApprovals(req, projectId) {
   const where = { status: 'pending', ...(await permittedProjectScope(req, 'approvals.view', projectId)) }
   const [items, total] = await Promise.all([
     prisma.approval.findMany({ where, select: approvalSelect, orderBy: { createdAt: 'desc' }, take: 4 }),
     prisma.approval.count({ where }),
   ])
-  return {
-    total,
-    items: items.map((a) => ({
+  const revisionIds = items.filter((a) => a.entityType === 'document_revision').map((a) => a.entityId)
+  const revisions = revisionIds.length
+    ? await prisma.documentRevision.findMany({ where: { id: { in: revisionIds } }, select: { id: true, documentId: true } })
+    : []
+
+  const result = []
+  for (const a of items) {
+    const permission = DECISION_PERMISSIONS[a.entityType] ?? 'approvals.decide'
+    const documentId = revisions.find((r) => r.id === a.entityId)?.documentId
+    result.push({
       id: a.id,
       projectId: a.projectId,
       type: APPROVAL_DISPLAY_TYPE[a.entityType] ?? a.entityType,
       title: a.title,
       site: a.project?.name ?? null,
-      meta: a.requestedBy ? `Requested by ${a.requestedBy.name}` : null,
+      requestedBy: a.requestedBy?.name ?? null,
+      createdAt: a.createdAt,
+      dueDate: a.dueDate,
+      documentId: documentId ?? null,
+      canDecide: a.projectId ? await hasPermission(req, permission, a.projectId) : await hasPermission(req, permission),
       action: a.entityType === 'material_request' ? 'approve' : 'review',
-    })),
+    })
   }
+  return { total, items: result }
 }
 
 /** Counts of work waiting, only for actions the user is allowed to perform. */
@@ -107,8 +130,8 @@ export async function getPendingActions(req, projectId) {
   const definitions = [
     {
       key: 'review_drawings',
-      permission: 'drawings.review',
-      count: (scope) => prisma.documentRevision.count({ where: { status: 'under_review', document: { deletedAt: null, ...scope } } }),
+      permission: 'drawings.approve',
+      count: (scope) => prisma.documentRevision.count({ where: { status: 'under_review', document: { status: 'active', deletedAt: null, ...scope } } }),
     },
     { key: 'approve_tasks', permission: 'tasks.approve', count: (scope) => prisma.task.count({ where: { ...scope, deletedAt: null, status: 'in_review' } }) },
     { key: 'close_issues', permission: 'issues.close', count: (scope) => prisma.issue.count({ where: { ...scope, deletedAt: null, status: 'resolved' } }) },

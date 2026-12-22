@@ -6,10 +6,15 @@ import { auditRoutes } from './modules/audit/audit.routes.js'
 import { approvalsRoutes } from './modules/approvals/approvals.routes.js'
 import { authRoutes, meRoutes } from './modules/auth/auth.routes.js'
 import { dashboardRoutes } from './modules/dashboard/dashboard.routes.js'
-import { documentsRoutes } from './modules/documents/documents.routes.js'
+import { drawingsRoutes } from './modules/drawings/drawings.routes.js'
+import { transmittalRoutes } from './modules/drawings/transmittals.routes.js'
 import { issuesRoutes } from './modules/issues/issues.routes.js'
 import { notificationsRoutes } from './modules/notifications/notifications.routes.js'
 import { portfolioContentRoutes, publicPortfolioRoutes } from './modules/portfolio/portfolio.routes.js'
+import { storageCallbackRoutes, storageRoutes } from './modules/drawings/storage.routes.js'
+import { fileRoutes, fileTicketRoutes } from './modules/drawings/files.routes.js'
+import { reviewRoutes } from './modules/drawings/review.routes.js'
+import { uploadsRoutes } from './modules/drawings/uploads.routes.js'
 import { projectsRoutes } from './modules/projects/projects.routes.js'
 import { rolesRoutes } from './modules/roles/roles.routes.js'
 import { tasksRoutes } from './modules/tasks/tasks.routes.js'
@@ -21,6 +26,8 @@ export const api = Router()
 api.get('/health', (_req, res) => res.json({ data: { status: 'ok' } }))
 api.use('/auth', authRoutes)
 api.use('/public/portfolio', publicPortfolioRoutes)
+api.use('/storage', storageCallbackRoutes) // Google Drive sign-in redirect
+api.use('/files', fileRoutes) // single-use file links (drawings)
 
 // Everything below requires a signed-in user; each route then checks its own permission.
 const secured = Router()
@@ -39,5 +46,10 @@ secured.use('/dashboard', dashboardRoutes)
 secured.use('/portfolio-content', portfolioContentRoutes)
 secured.use(tasksRoutes) // /projects/:projectId/tasks, /tasks/:id
 secured.use(issuesRoutes) // /projects/:projectId/issues, /issues/:id
-secured.use(documentsRoutes) // /projects/:projectId/documents, /documents/:id
+secured.use(storageRoutes) // /projects/:projectId/storage…
+secured.use(fileTicketRoutes) // /revisions/:revisionId/file-ticket
+secured.use(reviewRoutes) // /projects/:projectId/drawings/review|mine, /revisions/:revisionId/…
+secured.use(uploadsRoutes) // /projects/:projectId/drawings, /projects/:projectId/uploads, /uploads/:uploadId…
+secured.use(transmittalRoutes) // /projects/:projectId/transmittals, /transmittals/:id…
+secured.use(drawingsRoutes) // /drawing-settings, /projects/:projectId/drawings…, /drawings/:id…
 api.use(secured)

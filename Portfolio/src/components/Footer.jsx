@@ -63,8 +63,13 @@ export default function Footer() {
         <p>
           © {year} {company.name}. All rights reserved.
         </p>
-        <p>
-          {company.city} · Since {company.foundedYear}
+        <p className="flex flex-wrap gap-x-4 gap-y-1">
+          <Link to="/privacy-policy" className={linkClasses}>
+            Privacy Policy
+          </Link>
+          <span>
+            {company.city} · Since {company.foundedYear}
+          </span>
         </p>
       </div>
     </footer>

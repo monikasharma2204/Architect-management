@@ -36,7 +36,7 @@ src/
 scripts/           create-principal-admin.js (first account, password recovery)
   middleware/      authenticate, authorize, validate (zod), errorHandler
   lib/             permissions resolver, adminGuard (Principal Admin rules), activity/audit logger, password rules, tokens, pagination, errors
-  integrations/google-drive/   Drive service (placeholder with the final function names)
+  integrations/storage/        file storage: Google Drive, and an in-memory fake for tests
   modules/<name>/  <name>.routes.js, <name>.service.js, <name>.schema.js (+ controller where useful)
 ```
 
@@ -79,10 +79,29 @@ To add permissions, add actions to `src/config/catalogue.js` and run `npm run db
 
 ## Google Drive
 
-Files will live in Drive (one folder per project, sub-folders per category); the database stores only
-`driveFileId`, link, MIME type, size and checksum. Uploads go through the Server with a service account.
-`src/integrations/google-drive` has the function names the rest of the code expects; until it is set up,
-upload calls return `501 DRIVE_NOT_CONFIGURED`, and document endpoints accept an existing Drive file id.
+Each project stores its files in its own Google account, connected by the Principal Admin from the project page
+(OAuth with the `drive.file` scope only). The refresh token is stored encrypted with `STORAGE_TOKEN_KEY` and never
+reaches the browser; the database keeps only file metadata (Drive file id, size, checksums).
+One-time setup: [GOOGLE_DRIVE_SETUP.md](../GOOGLE_DRIVE_SETUP.md).
+
+### Uploads and malware
+
+1. **Before any byte is sent**: extension allow-list (PDF, DWG, DXF, DOC, DOCX, XLS, XLSX, JPG, JPEG, PNG, WEBP),
+   size limit (editable, 100 MB to start, capped by `UPLOAD_MAX_BYTES_CEILING`), permission, discipline and storage space.
+2. **First chunk**: the file's first bytes must match its type (`matchesSignature` in `src/config/drawings.js`); a
+   renamed file fails and its Drive upload is cancelled.
+3. **After the last chunk**: Drive's reported size must equal the declared size before a drawing record is created.
+4. **Stored files**: Google Drive scans files for viruses. A flagged file is refused on download (the Server never sends
+   `acknowledgeAbuse`), with a clear message. Files are served with `X-Content-Type-Options: nosniff`, never inline
+   unless they are PDF or images, and never through a public Drive link.
+5. **Optional later step** (not installed, needs approval): a ClamAV scan of the first chunk(s) on the Server, or a
+   scheduled scan of new Drive files. The upload pipeline has one place for it (`putChunk` in `uploads.service.js`).
+
+## Tests and backups
+
+- `npm test` runs the automated tests against a separate database: set `TEST_DATABASE_URL` (e.g.
+  `postgresql://postgres:PASSWORD@localhost:5432/aditya_test`) first. Google Drive is replaced by an in-memory fake.
+- `npm run db:backup` writes a compressed database copy to `backups/` (needs PostgreSQL's `pg_dump` on the PATH).
 
 ## Endpoints
 

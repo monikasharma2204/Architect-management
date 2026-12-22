@@ -49,17 +49,19 @@ export async function seedDemo(admin) {
     issue(A, 'Signage size confirmation', 'low', 6, 'resolved'),
   ])
 
+  // A sample drawing waiting for review. It has no file (driveFileId is empty), so it cannot be opened.
+  const plumbing = await prisma.discipline.findUnique({ where: { key: 'plumbing' } })
   const document = await prisma.document.create({
-    data: { projectId: A, category: 'drawing', title: 'Plumbing Layout', discipline: 'plumbing', createdById: admin.id },
+    data: { projectId: A, kind: 'drawing', category: 'drawing', title: 'Plumbing Layout', docNumber: 'P-101', docNumberKey: 'P-101', disciplineId: plumbing?.id, level: 'Basement', nextRevisionNo: 2, createdById: admin.id },
   })
   const revision = await prisma.documentRevision.create({
-    data: { documentId: document.id, revisionLabel: 'V8', driveFileId: 'demo-drive-file-id', status: 'under_review', uploadedById: admin.id },
+    data: { documentId: document.id, revisionNo: 1, revisionLabel: 'V1', status: 'under_review', uploadedById: admin.id, notes: 'Sample record without a file' },
   })
-  await prisma.document.update({ where: { id: document.id }, data: { currentRevisionId: revision.id } })
+  await prisma.document.update({ where: { id: document.id }, data: { latestRevisionId: revision.id } })
 
   await prisma.approval.createMany({
     data: [
-      { projectId: A, entityType: 'document_revision', entityId: revision.id, title: 'Drawing – Plumbing Layout (V8)', requestedById: admin.id },
+      { projectId: A, entityType: 'document_revision', entityId: revision.id, title: 'Drawing – P-101 Plumbing Layout (V1)', requestedById: admin.id },
       { projectId: C, entityType: 'purchase_order', entityId: crypto.randomUUID(), title: 'Purchase Order – PO-278', requestedById: admin.id },
       { projectId: B, entityType: 'material_request', entityId: crypto.randomUUID(), title: 'Material Request – Steel (12 MT)', requestedById: admin.id },
       { projectId: A, entityType: 'change_request', entityId: crypto.randomUUID(), title: 'Change Request – Wall Layout', requestedById: admin.id },
