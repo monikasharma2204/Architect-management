@@ -3,7 +3,6 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import Icon from '../../components/icons/Icon'
 import ActionMenu from '../../components/ui/ActionMenu'
 import AsyncContent from '../../components/ui/AsyncContent'
-import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
 import Card from '../../components/ui/Card'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
@@ -24,6 +23,7 @@ import DeleteProjectDialog from './DeleteProjectDialog'
 import ProjectCard from './ProjectCard'
 import ProjectCover from './ProjectCover'
 import ProjectFormModal from './ProjectFormModal'
+import ProjectStatusBadge from './ProjectStatusBadge'
 import { progressTone, projectDates, projectPlace } from './projectDisplay'
 import { useProjectScope } from './projectScopeContext'
 
@@ -31,10 +31,10 @@ const PAGE_SIZE = 12
 const FILTER_KEYS = ['show', 'city', 'type', 'timeline', 'sort', 'search']
 
 const SUMMARY_CARDS = [
-  { key: 'total', label: 'Total Projects', icon: 'layers' },
-  { key: 'Commercial', label: 'Commercial Projects', icon: 'building-2' },
-  { key: 'Residential', label: 'Residential Projects', icon: 'home' },
-  { key: 'Industrial', label: 'Industrial Projects', icon: 'factory' },
+  { key: 'total', label: 'Total Projects', icon: 'lucide-layers' },
+  { key: 'Commercial', label: 'Commercial Projects', icon: 'lucide-building-2' },
+  { key: 'Residential', label: 'Residential Projects', icon: 'lucide-house' },
+  { key: 'Industrial', label: 'Industrial Projects', icon: 'lucide-factory' },
 ]
 
 /** "show" filter: a project status, or archived projects. */
@@ -120,72 +120,92 @@ export default function ProjectsPage() {
       primary: true,
       render: (p) => (
         <div className="flex min-w-0 items-center gap-3">
-          <ProjectCover project={p} className="hidden h-12 w-16 shrink-0 rounded-lg sm:block" />
-          <div className="min-w-0">
-            <p className="truncate font-medium text-chocolate">{p.name}</p>
-            <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-              {p.code}
-              {p.isArchived ? <Badge>Archived</Badge> : p.status !== 'active' && <Badge tone={PROJECT_STATUS[p.status].tone}>{PROJECT_STATUS[p.status].label}</Badge>}
+          <ProjectCover project={p} className="h-12 w-16 shrink-0 rounded-lg [&_svg]:size-6" />
+          <div className="min-w-0 md:max-w-52 2xl:max-w-80">
+            <p className="line-clamp-2 font-serif text-lg font-semibold leading-tight text-chocolate" title={p.name}>
+              {p.name}
+            </p>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+              <span className="font-semibold tracking-wider text-bronze-deep">{p.code}</span>
+              <ProjectStatusBadge project={p} />
             </p>
           </div>
         </div>
       ),
     },
-    { key: 'location', header: 'Location', render: (p) => <span className="text-sm">{projectPlace(p) || '—'}</span> },
-    { key: 'dates', header: 'Schedule', className: 'hidden xl:table-cell', render: (p) => <span className="text-xs text-muted">{projectDates(p)}</span> },
+    {
+      key: 'location',
+      header: 'Location',
+      render: (p) => (
+        <>
+          <span className="text-[0.8125rem]">{projectPlace(p) || '—'}</span>
+          {/* Between phones (own row) and very wide screens (own column), the dates sit here. */}
+          <span className="hidden text-xs text-muted md:block 2xl:hidden">{projectDates(p)}</span>
+        </>
+      ),
+    },
+    { key: 'dates', header: 'Schedule', className: 'hidden 2xl:table-cell', render: (p) => <span className="text-xs text-muted">{projectDates(p)}</span> },
     {
       key: 'progress',
       header: 'Progress',
       render: (p) => (
-        <span className="flex min-w-28 items-center gap-2">
-          <ProgressBar value={p.progressPct} tone={progressTone(p)} label={`${p.name} physical progress`} className="flex-1" />
-          <span className="w-9 text-right text-xs font-medium">{p.progressPct}%</span>
+        <span className="flex min-w-24 items-center gap-2">
+          <ProgressBar value={p.progressPct} tone={progressTone(p)} label={`${p.name} physical progress`} className="h-1.5 flex-1" />
+          <span className="w-9 text-right text-xs font-semibold text-chocolate tabular-nums">{p.progressPct}%</span>
         </span>
       ),
     },
-    { key: 'type', header: 'Type', render: (p) => <span className="text-sm">{p.type ?? '—'}</span> },
-    { key: 'floors', header: 'Floors', className: 'hidden lg:table-cell', render: (p) => <span className="text-sm">{p.floors ?? '—'}</span> },
-    { key: 'team', header: 'Team', render: (p) => <span className="text-sm">{p.teamStrength}</span> },
+    { key: 'type', header: 'Type', render: (p) => <span className="text-[0.8125rem]">{p.type ?? '—'}</span> },
+    { key: 'floors', header: 'Floors', className: 'hidden xl:table-cell', render: (p) => <span className="text-[0.8125rem]">{p.floors ?? '—'}</span> },
+    { key: 'team', header: 'Team', render: (p) => <span className="text-[0.8125rem]">{p.teamStrength}</span> },
   ]
 
   const total = summary.data?.total
-  const showLabel = filters.show ? SHOW_OPTIONS.find((o) => o.value === filters.show)?.label : `All Projects${total != null ? ` (${total})` : ''}`
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <PageHeader
+        compact
         title="Projects"
-        subtitle="Manage all projects, create new projects, view progress, project details and key information."
+        subtitle="Create and manage projects, and follow their progress."
         actions={
           <>
-            <SearchInput value={filters.search} onChange={onSearch} placeholder="Search projects…" className="w-full sm:w-64" />
-            <IconToggle icon="filter" label={filtersOpen ? 'Hide filters' : 'Show filters'} pressed={filtersOpen} onClick={() => setFiltersOpen((v) => !v)} className="lg:hidden" badge={activeFilters} />
-            <div className="inline-flex rounded-lg border border-line-strong bg-white p-0.5" role="group" aria-label="Layout">
-              <IconToggle icon="projects" label="Grid view" pressed={view === 'grid'} onClick={() => setView('grid')} />
-              <IconToggle icon="list" label="List view" pressed={view === 'list'} onClick={() => setView('list')} />
-            </div>
+            <SearchInput value={filters.search} onChange={onSearch} placeholder="Search projects…" className="w-full sm:min-w-0 sm:flex-1 lg:w-60 lg:flex-none sm:[&_input]:min-h-10" />
+            <ToolGroup className="lg:hidden">
+              <IconToggle icon="lucide-sliders-horizontal" label={filtersOpen ? 'Hide filters' : 'Show filters'} pressed={filtersOpen} onClick={() => setFiltersOpen((v) => !v)} badge={activeFilters} />
+            </ToolGroup>
+            <ToolGroup role="group" aria-label="Layout">
+              <IconToggle icon="lucide-layout-grid" label="Grid view" pressed={view === 'grid'} onClick={() => setView('grid')} />
+              <IconToggle icon="lucide-list" label="List view" pressed={view === 'list'} onClick={() => setView('list')} />
+            </ToolGroup>
+            {can('projects.create') && (
+              <Button variant="bronze" icon="plus" onClick={() => setEditing({})} className="flex-1 whitespace-nowrap sm:min-h-10 sm:flex-none">
+                Create Project
+              </Button>
+            )}
           </>
         }
       />
 
-      <SummaryStrip summary={summary} canCreate={can('projects.create')} onCreate={() => setEditing({})} activeType={filters.type} onType={(type) => setQuery({ type: type === filters.type ? '' : type })} />
+      <SummaryCards summary={summary} activeType={filters.type} onType={(type) => setQuery({ type: type === filters.type ? '' : type })} />
 
-      <div className={cn('flex-col gap-3 lg:flex lg:flex-row lg:flex-wrap lg:items-center', filtersOpen ? 'flex' : 'hidden')}>
-        <FilterSelect icon="projects" label="Show" value={filters.show} onChange={(show) => setQuery({ show })} filled options={[{ value: '', label: `All Projects${total != null ? ` (${total})` : ''}` }, ...SHOW_OPTIONS]} display={showLabel} />
+      <div className={cn('gap-2 sm:grid-cols-2 md:grid-cols-3 lg:flex lg:flex-wrap lg:items-center xl:flex-nowrap', filtersOpen ? 'grid' : 'hidden')}>
+        <FilterSelect icon="lucide-folder-kanban" label="Show" value={filters.show} active={Boolean(filters.show)} onChange={(show) => setQuery({ show })} options={[{ value: '', label: `All Projects${total != null ? ` (${total})` : ''}` }, ...SHOW_OPTIONS]} />
         <FilterSelect
-          icon="map-pin"
+          icon="lucide-map-pin"
           label="Location"
           value={filters.city}
+          active={Boolean(filters.city)}
           onChange={(city) => setQuery({ city })}
           options={[{ value: '', label: 'All Locations' }, ...(summary.data?.locations ?? []).map((l) => ({ value: l.city, label: l.state ? `${l.city}, ${l.state}` : l.city }))]}
         />
-        <FilterSelect icon="building" label="Project type" value={filters.type} onChange={(type) => setQuery({ type })} options={[{ value: '', label: 'All Project Types' }, ...PROJECT_TYPES.map((t) => ({ value: t, label: t }))]} />
-        <FilterSelect icon="calendar" label="Timeline" value={filters.timeline} onChange={(timeline) => setQuery({ timeline })} options={[{ value: '', label: 'Timeline: All' }, ...PROJECT_TIMELINES.map((t) => ({ value: t.value, label: `Timeline: ${t.label}` }))]} />
-        <FilterSelect icon="sort" label="Sort" value={filters.sort || 'updated'} onChange={(sort) => setQuery({ sort: sort === 'updated' ? '' : sort })} options={PROJECT_SORTS.map((s) => ({ value: s.value, label: `Sort: ${s.label}` }))} className="lg:ml-auto" />
+        <FilterSelect icon="lucide-tag" label="Project type" value={filters.type} active={Boolean(filters.type)} onChange={(type) => setQuery({ type })} options={[{ value: '', label: 'All Project Types' }, ...PROJECT_TYPES.map((t) => ({ value: t, label: t }))]} />
+        <FilterSelect icon="lucide-calendar-days" label="Timeline" value={filters.timeline} active={Boolean(filters.timeline)} onChange={(timeline) => setQuery({ timeline })} options={[{ value: '', label: 'Timeline: All' }, ...PROJECT_TIMELINES.map((t) => ({ value: t.value, label: `Timeline: ${t.label}` }))]} />
+        <FilterSelect icon="lucide-arrow-up-down" label="Sort" value={filters.sort || 'updated'} onChange={(sort) => setQuery({ sort: sort === 'updated' ? '' : sort })} options={PROJECT_SORTS.map((s) => ({ value: s.value, label: `Sort: ${s.label}` }))} />
         {activeFilters > 0 && (
-          <button type="button" onClick={() => setQuery(Object.fromEntries(FILTER_KEYS.filter((k) => k !== 'sort').map((k) => [k, ''])))} className="min-h-10 self-start rounded-lg px-2 text-xs font-medium text-bronze-deep underline-offset-4 hover:underline lg:self-auto">
-            Clear filters
-          </button>
+          <Button variant="ghost" size="sm" icon="lucide-x" onClick={() => setQuery(Object.fromEntries(FILTER_KEYS.filter((k) => k !== 'sort').map((k) => [k, ''])))} className="shrink-0 justify-self-start" aria-label="Clear filters">
+            Clear
+          </Button>
         )}
       </div>
 
@@ -200,13 +220,14 @@ export default function ProjectsPage() {
       >
         {(rows) =>
           view === 'list' ? (
-            <Card className="p-3 sm:p-4">
-              <DataTable caption="Projects" columns={listColumns} rows={rows} onRowClick={(p) => navigate(`/projects/${p.id}`)} actions={(p) => <ActionMenu label={`Actions for ${p.name}`} items={actionsFor(p)} />} />
+            <Card className="bg-white px-3 py-1 sm:px-4">
+              <DataTable caption="Projects" columns={listColumns} rows={rows} onRowClick={(p) => navigate(`/projects/${p.id}`)} actions={(p) => <ActionMenu label={`Actions for ${p.name}`} items={actionsFor(p)} icon="lucide-ellipsis" triggerClassName="sm:size-9" />} />
             </Card>
           ) : (
-            <ul className="grid gap-5 xl:grid-cols-2">
+            <ul className="grid gap-4 xl:grid-cols-2">
               {rows.map((p) => (
-                <li key={p.id} className="@container">
+                // Raised while its ⋯ menu is open, so the next card does not cover the menu.
+                <li key={p.id} className="@container relative has-[[aria-expanded=true]]:z-20">
                   <ProjectCard project={p} can={can} onOpen={openProject} actions={actionsFor(p)} />
                 </li>
               ))}
@@ -239,68 +260,62 @@ export default function ProjectsPage() {
   )
 }
 
-function SummaryStrip({ summary, canCreate, onCreate, activeType, onType }) {
+/** Four figures. The type cards also filter the list by that type. */
+function SummaryCards({ summary, activeType, onType }) {
   const value = (key) => (key === 'total' ? summary.data?.total : summary.data?.byType?.[key])
   return (
-    <Card className="flex flex-col gap-4 p-4 sm:p-5 xl:flex-row xl:items-center">
-      <ul className="grid flex-1 grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-4 md:divide-x md:divide-line">
-        {SUMMARY_CARDS.map((card) => {
-          const isType = card.key !== 'total'
-          const content = (
-            <>
-              <Icon name={card.icon} size={40} strokeWidth={1.3} className="text-bronze-deep max-sm:size-8" />
-              <span className="min-w-0 text-left">
-                <span className="block font-serif text-3xl font-semibold leading-none text-chocolate sm:text-4xl">
-                  {summary.error ? '–' : value(card.key) ?? <Skeleton className="inline-block h-7 w-8 align-middle" />}
-                </span>
-                <span className="mt-1 block text-xs text-charcoal sm:text-sm">{card.label}</span>
+    <ul className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      {SUMMARY_CARDS.map((card) => {
+        const isType = card.key !== 'total'
+        const active = isType && activeType === card.key
+        const classes = cn(
+          'flex h-full w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left shadow-[0_1px_2px_rgb(48_33_22/0.04)] transition-[border-color,box-shadow,background-color] duration-300 ease-elegant hover:border-bronze/60 hover:shadow-card sm:px-4 sm:py-3',
+          active ? 'border-bronze bg-cream/60' : 'border-line bg-white',
+        )
+        const content = (
+          <>
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-bronze/12 text-bronze-deep sm:size-10">
+              <Icon name={card.icon} size={20} strokeWidth={1.75} />
+            </span>
+            <span className="min-w-0">
+              <span className="block font-serif text-[1.75rem] font-semibold leading-none text-chocolate">
+                {summary.error ? '–' : (value(card.key) ?? <Skeleton className="inline-block h-6 w-8 align-middle" />)}
               </span>
-            </>
-          )
-          return (
-            <li key={card.key} className="md:px-4 md:first:pl-0">
-              {isType ? (
-                <button
-                  type="button"
-                  onClick={() => onType(card.key)}
-                  aria-pressed={activeType === card.key}
-                  title={activeType === card.key ? 'Show all types' : `Show only ${card.key} projects`}
-                  className={cn('-m-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-xl p-2 hover:bg-cream/50', activeType === card.key && 'bg-cream/70')}
-                >
-                  {content}
-                </button>
-              ) : (
-                <div className="flex items-center gap-3">{content}</div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-      {canCreate && (
-        <Button variant="bronze" icon="plus" onClick={onCreate} className="w-full shrink-0 sm:w-auto sm:self-end xl:self-center">
-          Create Project
-        </Button>
-      )}
-    </Card>
+              <span className="mt-0.5 block text-[0.8125rem] leading-tight text-muted">{card.label}</span>
+            </span>
+          </>
+        )
+        return (
+          <li key={card.key}>
+            {isType ? (
+              <button type="button" onClick={() => onType(card.key)} aria-pressed={active} title={active ? 'Show all types' : `Show only ${card.key} projects`} className={classes}>
+                {content}
+              </button>
+            ) : (
+              <div className={classes}>{content}</div>
+            )}
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
-/** Native select styled as a filter chip (keeps keyboard and phone pickers working). */
-function FilterSelect({ icon, label, value, onChange, options, filled, display, className }) {
-  const current = display ?? options.find((o) => o.value === value)?.label ?? options[0]?.label
+/** Native select styled as a compact filter (keeps keyboard and phone pickers working). Tinted while it is filtering. */
+function FilterSelect({ icon, label, value, onChange, options, active }) {
+  const current = options.find((o) => o.value === value)?.label ?? options[0]?.label
   return (
     <label
       className={cn(
-        'relative flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm shadow-[0_1px_2px_rgb(48_33_22/0.04)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-bronze lg:min-w-44',
-        filled ? 'border-bronze-deep bg-bronze-deep font-medium text-white' : 'border-line-strong bg-white text-chocolate hover:border-chocolate',
-        className,
+        'relative flex min-h-11 min-w-0 items-center gap-2 rounded-lg border px-3 text-[0.8125rem] text-chocolate transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-bronze sm:min-h-10 lg:flex-auto',
+        active ? 'border-bronze bg-cream/70 font-medium' : 'border-line-strong bg-white hover:border-bronze',
       )}
     >
       <span className="sr-only">{label}</span>
-      {!filled && <Icon name={icon} size={18} className="text-chocolate" />}
-      <span className="flex-1 truncate pr-5">{current}</span>
-      <Icon name="chevron-down" size={16} className="pointer-events-none absolute right-3" />
-      <select value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0">
+      <Icon name={icon} size={16} strokeWidth={1.75} className="text-bronze-deep" />
+      <span className="min-w-0 flex-1 truncate">{current}</span>
+      <Icon name="chevron-down" size={14} className="pointer-events-none text-muted" />
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 w-full cursor-pointer opacity-0">
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -308,6 +323,14 @@ function FilterSelect({ icon, label, value, onChange, options, filled, display, 
         ))}
       </select>
     </label>
+  )
+}
+
+function ToolGroup({ className, children, ...rest }) {
+  return (
+    <div className={cn('inline-flex shrink-0 rounded-lg border border-line-strong bg-white p-0.5', className)} {...rest}>
+      {children}
+    </div>
   )
 }
 
@@ -320,13 +343,13 @@ function IconToggle({ icon, label, pressed, onClick, className, badge }) {
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        'relative inline-flex size-10 items-center justify-center rounded-md text-chocolate transition-colors',
-        pressed ? 'bg-cream text-bronze-deep' : 'hover:bg-cream/60',
+        'relative inline-flex h-9.5 w-10 shrink-0 items-center justify-center rounded-md transition-colors sm:h-8.5 sm:w-9',
+        pressed ? 'bg-cream text-bronze-deep' : 'text-muted hover:bg-cream/60 hover:text-chocolate',
         className,
       )}
     >
-      <Icon name={icon} size={19} />
-      {badge > 0 && <span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-bronze-deep text-[0.6rem] font-semibold text-white">{badge}</span>}
+      <Icon name={icon} size={17} strokeWidth={1.75} />
+      {badge > 0 && <span className="absolute -right-1.5 -top-1.5 flex size-4 items-center justify-center rounded-full bg-bronze-deep text-[0.625rem] font-semibold text-white">{badge}</span>}
     </button>
   )
 }
@@ -334,19 +357,20 @@ function IconToggle({ icon, label, pressed, onClick, className, badge }) {
 function CardsSkeleton({ view }) {
   if (view === 'list') return <Card className="space-y-3 p-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</Card>
   return (
-    <ul className="grid gap-5 xl:grid-cols-2" aria-hidden="true">
+    <ul className="grid gap-4 xl:grid-cols-2" aria-hidden="true">
       {[0, 1, 2, 3].map((i) => (
-        <li key={i} className="rounded-2xl border border-line bg-white/70 p-4">
+        <li key={i} className="rounded-2xl border border-line bg-white p-3">
           <div className="flex flex-col gap-4 sm:flex-row">
-            <Skeleton className="aspect-[16/10] w-full rounded-xl sm:h-44 sm:w-52" />
-            <div className="flex-1 space-y-3">
-              <Skeleton className="h-6 w-2/3" />
-              <Skeleton className="h-4 w-1/2" />
-              <Skeleton className="h-4 w-1/2" />
-              <Skeleton className="h-3 w-full" />
-              <Skeleton className="h-10 w-full" />
+            <Skeleton className="aspect-[2/1] w-full rounded-xl sm:aspect-auto sm:h-40 sm:w-40" />
+            <div className="flex-1 space-y-3 py-1">
+              <Skeleton className="h-3 w-1/3" />
+              <Skeleton className="h-5 w-2/3" />
+              <Skeleton className="h-3 w-1/2" />
+              <Skeleton className="h-3 w-1/2" />
+              <Skeleton className="h-1.5 w-full" />
             </div>
           </div>
+          <Skeleton className="mt-3 h-12 w-full rounded-lg" />
         </li>
       ))}
     </ul>

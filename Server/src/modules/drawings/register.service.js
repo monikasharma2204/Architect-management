@@ -38,6 +38,7 @@ const documentSelect = {
   currentGfcRevisionId: true,
   latestIssuedRevisionId: true,
   discipline: { select: { id: true, key: true, name: true, code: true } },
+  folder: { select: { id: true, name: true } },
   currentGfcRevision: { select: revisionSelect },
   latestRevision: { select: revisionSelect },
 }
@@ -60,9 +61,12 @@ function approvalWhere(approval) {
   }
 }
 
+/** The folder filter: a folder id, or "none" for records in no folder. */
+const folderWhere = (folderId) => (folderId ? { folderId: folderId === 'none' ? null : folderId } : {})
+
 /** Drawings the person may see on a project, with the register filters applied. */
-function drawingWhere(req, ctx, projectId, filters) {
-  const { q, disciplineId, level, classification, approval, revision, from, to, scope } = filters
+export function drawingWhere(req, ctx, projectId, filters) {
+  const { q, disciplineId, folderId, level, classification, approval, revision, from, to, scope } = filters
   const unreleased = seesUnreleased(ctx)
   const and = [disciplineWhere(ctx)]
   if (!unreleased) and.push({ OR: [{ currentGfcRevisionId: { not: null } }, { revisions: { some: { uploadedById: req.user.id } } }] })
@@ -93,7 +97,7 @@ function drawingWhere(req, ctx, projectId, filters) {
     const range = { ...(from ? { gte: from } : {}), ...(to ? { lt: new Date(to.getTime() + 24 * 60 * 60 * 1000) } : {}) }
     and.push(unreleased ? { latestRevision: { uploadedAt: range } } : { currentGfcRevision: { uploadedAt: range } })
   }
-  return { projectId, kind: 'drawing', status: 'active', deletedAt: null, ...(disciplineId ? { disciplineId } : {}), AND: and }
+  return { projectId, kind: 'drawing', status: 'active', deletedAt: null, ...(disciplineId ? { disciplineId } : {}), ...folderWhere(folderId), AND: and }
 }
 
 async function assertProject(projectId) {
@@ -123,7 +127,7 @@ export async function listDrawings(req, projectId, filters) {
 
   const data = rows
     .filter((doc) => canSeeDocument(ctx, doc, { uploadedByMe: doc.createdById === req.user.id || doc.latestRevision?.uploadedById === req.user.id }))
-    .map(({ currentGfcRevision, latestRevision, createdById: _c, ...doc }) => {
+    .map(({ currentGfcRevision, latestRevision, createdById, ...doc }) => {
       const latest = latestRevision && canListRevision(ctx, doc, latestRevision) ? revisionView(latestRevision) : null
       return {
         ...doc,
@@ -131,7 +135,7 @@ export async function listDrawings(req, projectId, filters) {
         latest: latest && latest.id !== currentGfcRevision?.id ? latest : null,
         // A newer version exists that is not GFC yet: the GFC copy on site may soon be outdated.
         hasNewerWork: Boolean(latest && currentGfcRevision && latest.revisionNo > currentGfcRevision.revisionNo),
-        actions: documentActions(ctx, doc),
+        actions: documentActions(ctx, { ...doc, createdById }),
       }
     })
   return { data, meta: { ...pageMeta({ page, limit }, total), levels: levels.map((l) => l.level) } }
@@ -162,13 +166,13 @@ export async function drawingStats(req, projectId) {
 }
 
 /** Other project documents (site instructions, specifications, certificates…). */
-export async function listDocuments(req, projectId, { q, category, disciplineId, page, limit }) {
+export async function listDocuments(req, projectId, { q, category, disciplineId, folderId, page, limit }) {
   await assertProject(projectId)
   const ctx = await drawingContext(req, projectId)
   if (!ctx.permissions.has(P.documentsView)) throw forbidden()
   const and = [disciplineWhere(ctx)]
   if (q) and.push({ OR: [{ docNumber: { contains: q, mode: 'insensitive' } }, { title: { contains: q, mode: 'insensitive' } }] })
-  const where = { projectId, kind: 'document', status: 'active', deletedAt: null, ...(category ? { category } : {}), ...(disciplineId ? { disciplineId } : {}), AND: and }
+  const where = { projectId, kind: 'document', status: 'active', deletedAt: null, ...(category ? { category } : {}), ...(disciplineId ? { disciplineId } : {}), ...folderWhere(folderId), AND: and }
   const [rows, total] = await Promise.all([
     prisma.document.findMany({
       where,
@@ -185,10 +189,10 @@ export async function listDocuments(req, projectId, { q, category, disciplineId,
     }),
     prisma.document.count({ where }),
   ])
-  const data = rows.map(({ currentGfcRevision: _g, latestRevision: _l, latestIssuedRevision, createdById: _c, ...doc }) => ({
+  const data = rows.map(({ currentGfcRevision: _g, latestRevision: _l, latestIssuedRevision, createdById, ...doc }) => ({
     ...doc,
     current: latestIssuedRevision ? revisionView(latestIssuedRevision) : null,
-    actions: documentActions(ctx, doc),
+    actions: documentActions(ctx, { ...doc, createdById }),
   }))
   return { data, meta: pageMeta({ page, limit }, total) }
 }

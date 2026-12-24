@@ -32,6 +32,12 @@ async function connect(target, code) {
   return callback({ state: stateFrom(start.body.data.authUrl), code })
 }
 
+/** Address of the project's Primary connection, for check / disconnect. */
+const primaryPath = async (target) => {
+  const row = await prisma.projectStorageConnection.findFirst({ where: { projectId: target.id, isPrimary: true } })
+  return `/projects/${target.id}/storage/connections/${row.id}`
+}
+
 describe('who may connect', () => {
   it('refuses Admin, project members and outsiders', async () => {
     for (const user of [admin, architect, site, outsider]) {
@@ -61,7 +67,7 @@ describe('connect flow', () => {
     expect(res.status).toBe(303)
     expect(outcome(res)).toMatchObject({ path: `/projects/${project.id}`, storage: 'connected' })
 
-    const row = await prisma.projectStorageConnection.findUnique({ where: { projectId: project.id } })
+    const row = await prisma.projectStorageConnection.findFirst({ where: { isPrimary: true, projectId: project.id } })
     expect(row.status).toBe('connected')
     expect(row.encryptedToken).not.toContain('refresh-')
     expect(open(row.encryptedToken)).toMatch(/^refresh-acct-1/)
@@ -76,7 +82,7 @@ describe('connect flow', () => {
 
   it('never sends the token to the browser', async () => {
     const res = await api(pa.token).get(`/projects/${project.id}/storage`)
-    expect(res.body.data).toMatchObject({ connected: true, accountEmail: 'drive1@example.test', canManage: true })
+    expect(res.body.data).toMatchObject({ connected: true, canManage: true, connections: [{ isPrimary: true, accountEmail: 'drive1@example.test' }] })
     expect(JSON.stringify(res.body)).not.toMatch(/refresh-|encryptedToken|accountSubject/)
   })
 
@@ -107,13 +113,13 @@ describe('connect flow', () => {
   })
 
   it('keeps the folders when the same account reconnects', async () => {
-    const before = await prisma.projectStorageConnection.findUnique({ where: { projectId: project.id } })
+    const before = await prisma.projectStorageConnection.findFirst({ where: { isPrimary: true, projectId: project.id } })
     await connect(project, 'fake:acct-1:drive1@example.test')
-    const after = await prisma.projectStorageConnection.findUnique({ where: { projectId: project.id } })
+    const after = await prisma.projectStorageConnection.findFirst({ where: { isPrimary: true, projectId: project.id } })
     expect(after.rootFolderId).toBe(before.rootFolderId)
   })
 
-  it('refuses a different Google account once files are stored', async () => {
+  it('reconnects a connection only with its own Google account', async () => {
     const other = await makeProject()
     await connect(other, 'fake:acct-a:a@example.test')
     const document = await prisma.document.create({
@@ -122,40 +128,42 @@ describe('connect flow', () => {
     await prisma.documentRevision.create({
       data: { documentId: document.id, revisionNo: 1, revisionLabel: 'V1', status: 'gfc', fileName: 'a.pdf', driveFileId: 'drive-file-1', uploadedById: pa.user.id },
     })
-    const res = await connect(other, 'fake:acct-b:b@example.test')
+    const { id: connectionId } = await prisma.projectStorageConnection.findFirst({ where: { projectId: other.id } })
+    const start = await api(pa.token).post(`/projects/${other.id}/storage/google/connect`, { connectionId })
+    const res = await callback({ state: stateFrom(start.body.data.authUrl), code: 'fake:acct-b:b@example.test' })
     expect(outcome(res)).toMatchObject({ storage: 'error', reason: 'ACCOUNT_MISMATCH' })
-    const row = await prisma.projectStorageConnection.findUnique({ where: { projectId: other.id } })
+    const row = await prisma.projectStorageConnection.findFirst({ where: { isPrimary: true, projectId: other.id } })
     expect(row.accountEmail).toBe('a@example.test')
   })
 })
 
 describe('check and disconnect', () => {
   it('recreates a folder deleted in Drive', async () => {
-    const row = await prisma.projectStorageConnection.findUnique({ where: { projectId: project.id } })
+    const row = await prisma.projectStorageConnection.findFirst({ where: { isPrimary: true, projectId: project.id } })
     fakeState.folders.get(row.folderIds.transmittals).trashed = true
-    const res = await api(pa.token).post(`/projects/${project.id}/storage/check`)
+    const res = await api(pa.token).post(`${await primaryPath(project)}/check`)
     expect(res.status).toBe(200)
-    const fresh = await prisma.projectStorageConnection.findUnique({ where: { projectId: project.id } })
+    const fresh = await prisma.projectStorageConnection.findFirst({ where: { isPrimary: true, projectId: project.id } })
     expect(fresh.folderIds.transmittals).not.toBe(row.folderIds.transmittals)
     expect(fresh.rootFolderId).toBe(row.rootFolderId)
   })
 
   it('marks the project for reconnect when Google revoked the sign-in', async () => {
-    const row = await prisma.projectStorageConnection.findUnique({ where: { projectId: project.id } })
+    const row = await prisma.projectStorageConnection.findFirst({ where: { isPrimary: true, projectId: project.id } })
     fakeState.revoked.add(open(row.encryptedToken))
-    const res = await api(pa.token).post(`/projects/${project.id}/storage/check`)
-    expect(res.body.data.status).toBe('needs_reconnect')
+    const res = await api(pa.token).post(`${await primaryPath(project)}/check`)
+    expect(res.body.data.connections[0].status).toBe('needs_reconnect')
     await connect(project, 'fake:acct-1:drive1@example.test')
     expect((await api(pa.token).get(`/projects/${project.id}/storage`)).body.data.status).toBe('connected')
   })
 
   it('needs the project code to disconnect, and only the Principal Admin may', async () => {
-    expect((await api(admin.token).delete(`/projects/${project.id}/storage`, { confirmCode: project.code })).status).toBe(403)
-    expect((await api(pa.token).delete(`/projects/${project.id}/storage`, { confirmCode: 'WRONG' })).status).toBe(400)
-    const res = await api(pa.token).delete(`/projects/${project.id}/storage`, { confirmCode: project.code.toLowerCase() })
+    expect((await api(admin.token).delete(await primaryPath(project), { confirmCode: project.code })).status).toBe(403)
+    expect((await api(pa.token).delete(await primaryPath(project), { confirmCode: 'WRONG' })).status).toBe(400)
+    const res = await api(pa.token).delete(await primaryPath(project), { confirmCode: project.code.toLowerCase() })
     expect(res.status).toBe(200)
     expect(res.body.data.status).toBe('disconnected')
-    const row = await prisma.projectStorageConnection.findUnique({ where: { projectId: project.id } })
+    const row = await prisma.projectStorageConnection.findFirst({ where: { isPrimary: true, projectId: project.id } })
     expect(row.encryptedToken).toBe('')
   })
 })
@@ -175,20 +183,20 @@ describe('storage space', () => {
 
   it('shows the Principal Admin used and free space after connecting', async () => {
     const res = await api(pa.token).get(`/projects/${spaceProject.id}/storage`)
-    expect(res.body.data.quota).toMatchObject({ usageBytes: 2 * GB, limitBytes: 15 * GB, availableBytes: 13 * GB, level: 'ok' })
+    expect(res.body.data.connections[0].quota).toMatchObject({ usageBytes: 2 * GB, limitBytes: 15 * GB, availableBytes: 13 * GB, level: 'ok' })
   })
 
   it('gives members the warning level only, never the figures', async () => {
     fakeState.quota = { limit: 15 * GB, usage: 14.5 * GB }
-    await api(pa.token).post(`/projects/${spaceProject.id}/storage/check`)
+    await api(pa.token).post(`${await primaryPath(spaceProject)}/check`)
     const res = await api(architect.token).get(`/projects/${spaceProject.id}/storage`)
     expect(res.body.data.storageLevel).toBe('critical')
-    expect(res.body.data.quota).toBeUndefined()
+    expect(res.body.data.connections).toBeUndefined()
   })
 
   it('refuses an upload that does not fit, before any byte is sent', async () => {
     fakeState.quota = { limit: 15 * GB, usage: 15 * GB - 1000 }
-    await api(pa.token).post(`/projects/${spaceProject.id}/storage/check`)
+    await api(pa.token).post(`${await primaryPath(spaceProject)}/check`)
     const structural = await prisma.discipline.findUnique({ where: { key: 'architectural' } })
     const res = await api(architect.token).post(`/projects/${spaceProject.id}/uploads`, {
       target: 'new_drawing',

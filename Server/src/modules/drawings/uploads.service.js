@@ -7,8 +7,9 @@ import { open, seal } from '../../lib/secretBox.js'
 import { storage, StorageAuthError, StorageQuotaError, StorageSessionExpiredError } from '../../integrations/storage/index.js'
 import { drawingContext } from './drawings.access.js'
 import { canSeeDocument, canUpload, initialRevisionState } from './drawings.policy.js'
+import { folderInProject } from './folders.service.js'
 import { getSetting, uploadLimit } from './settings.service.js'
-import { connectedToken, ensureFolders, refreshQuota } from './storage.service.js'
+import { connectionToken, ensureFolders, markNeedsReconnect, refreshQuota, uploadConnection } from './storage.service.js'
 
 /**
  * Resumable uploads: browser → Server (8 MB chunks) → the project's Google Drive.
@@ -116,18 +117,20 @@ async function planUpload(req, projectId, body) {
 export async function startUpload(req, projectId, body) {
   await activeProject(projectId)
   const plan = await planUpload(req, projectId, body)
+  const folderId = (body.drawing ?? body.document)?.folderId
+  if (folderId && !(await folderInProject(projectId, folderId))) throw badRequest('That folder no longer exists. Choose another one.')
 
   const openCount = await prisma.uploadSession.count({ where: { userId: req.user.id, status: { in: ['open', 'uploaded'] }, expiresAt: { gt: new Date() } } })
   if (openCount >= MAX_OPEN_UPLOADS) throw httpError(429, 'TOO_MANY_UPLOADS', 'You have too many unfinished uploads. Finish or cancel some first.')
 
-  const { connection, token } = await connectedToken(projectId)
-  // Refuse up front when the project's Google account cannot hold the file (figures at most 5 minutes old).
-  const quota = await refreshQuota(projectId, { maxAgeMs: 5 * 60 * 1000 })
-  if (quota?.availableBytes != null && quota.availableBytes < body.size) throw storageFailure(new StorageQuotaError(), projectId)
+  const { connection, token } = await uploadConnection(req, projectId, body.storageConnectionId)
+  // Refuse up front when that Google account cannot hold the file (figures at most 5 minutes old).
+  const quota = await refreshQuota(connection.id, { maxAgeMs: 5 * 60 * 1000 })
+  if (quota?.availableBytes != null && quota.availableBytes < body.size) throw storageFailure(new StorageQuotaError(), connection.id)
   // Drawings go in their discipline's folder; other documents in Documents.
   const folderOf = (folders) => (plan.kind === 'drawing' ? folders?.disciplines?.[plan.discipline.key] : folders?.documents)
   let parentId = folderOf(connection.folderIds)
-  if (!parentId) parentId = folderOf((await ensureFolders(projectId)).folderIds)
+  if (!parentId) parentId = folderOf((await ensureFolders(connection.id)).folderIds)
 
   const number = plan.document ? (plan.document.docNumber ?? plan.document.title) : body.target === 'new_document' ? (body.document.docNumber || body.document.title).trim() : body.drawing.docNumber.trim()
   const mimeType = FILE_TYPES[plan.extension].mime
@@ -135,13 +138,15 @@ export async function startUpload(req, projectId, body) {
   try {
     sessionUri = await storage.startResumable(token, { name: `${number} - ${body.fileName}`, parentId, mimeType, size: body.size })
   } catch (error) {
-    throw storageFailure(error, projectId)
+    throw storageFailure(error, connection.id)
   }
 
   const upload = await prisma.uploadSession.create({
     data: {
       projectId,
       userId: req.user.id,
+      storageConnectionId: connection.id,
+      driveFolderId: parentId,
       documentId: plan.document?.id ?? null,
       target: {
         kind: body.target,
@@ -162,11 +167,9 @@ export async function startUpload(req, projectId, body) {
   return { uploadId: upload.id, chunkSize: CHUNK_SIZE, maxBytes: plan.maxBytes, receivedBytes: 0, totalBytes: body.size, willBe: plan.state.status }
 }
 
-function storageFailure(error, projectId) {
+function storageFailure(error, connectionId) {
   if (error instanceof StorageAuthError) {
-    prisma.projectStorageConnection
-      .update({ where: { projectId }, data: { status: 'needs_reconnect', lastError: error.message, lastCheckedAt: new Date() } })
-      .catch(() => {})
+    if (connectionId) markNeedsReconnect(connectionId, error.message).catch(() => {})
     return httpError(409, 'STORAGE_RECONNECT_NEEDED', 'This project’s Google Drive needs to be connected again by the Principal Admin.')
   }
   if (error instanceof StorageSessionExpiredError) return httpError(410, 'UPLOAD_EXPIRED', error.message)
@@ -250,7 +253,7 @@ export async function putChunk(req, uploadId, contentRange, body) {
         if (error instanceof StorageSessionExpiredError) {
           await tx.uploadSession.update({ where: { id: upload.id }, data: { status: 'expired', error: error.message } })
         }
-        throw storageFailure(error, upload.projectId)
+        throw storageFailure(error, upload.storageConnectionId)
       }
 
       if (!result.done) {
@@ -319,7 +322,14 @@ export async function completeUpload(req, uploadId) {
       // Claim the upload: a second, simultaneous "complete" stops here.
       const claimed = await tx.uploadSession.updateMany({ where: { id: upload.id, status: 'uploaded' }, data: { status: 'completed' } })
       if (!claimed.count) throw httpError(409, 'UPLOAD_NOT_FINISHED', 'This upload is already being completed.')
+      // Held until the file is recorded, so the account cannot be disconnected in between.
+      if (upload.storageConnectionId) {
+        const [account] = await tx.$queryRaw`SELECT status::text AS status FROM project_storage_connections WHERE id = ${upload.storageConnectionId}::uuid FOR SHARE`
+        if (!account || account.status === 'disconnected') throw httpError(409, 'STORAGE_NOT_CONNECTED', 'The Google Drive this file was sent to has been disconnected. Please upload it again.')
+      }
 
+      // A folder deleted while the file was uploading does not fail the upload: it is filed later.
+      const folder = await folderInProject(upload.projectId, (target.drawing ?? target.document)?.folderId, tx)
       let document
       if (target.kind === 'new_drawing') {
         const module = await tx.appModule.findUnique({ where: { key: MODULE }, select: { id: true } })
@@ -332,6 +342,7 @@ export async function completeUpload(req, uploadId) {
             title: target.drawing.title,
             description: target.drawing.description || null,
             disciplineId: target.disciplineId,
+            folderId: folder?.id ?? null,
             level: target.drawing.level || null,
             docNumber: target.drawing.docNumber,
             docNumberKey: target.drawing.docNumber.toUpperCase(),
@@ -350,6 +361,7 @@ export async function completeUpload(req, uploadId) {
             title: fields.title,
             description: fields.description || null,
             disciplineId: target.disciplineId,
+            folderId: folder?.id ?? null,
             level: fields.level || null,
             docNumber: fields.docNumber || null,
             docNumberKey: fields.docNumber ? fields.docNumber.toUpperCase() : null,
@@ -377,6 +389,8 @@ export async function completeUpload(req, uploadId) {
           status: state.status,
           issueStatusId: issueStatus?.id ?? null,
           driveFileId: upload.driveFileId,
+          driveFolderId: upload.driveFolderId,
+          storageConnectionId: upload.storageConnectionId,
           fileName: upload.fileName,
           extension: upload.extension,
           mimeType: upload.mimeType,
@@ -460,9 +474,9 @@ export async function cancelUpload(req, uploadId) {
   const claimed = await prisma.uploadSession.updateMany({ where: { id: upload.id, status: upload.status }, data: { status: 'cancelled', error: null } })
   if (!claimed.count) return view(await ownUpload(req, uploadId))
   if (upload.encryptedSessionUri) await storage.cancelResumable(open(upload.encryptedSessionUri))
-  if (upload.driveFileId) {
+  if (upload.driveFileId && upload.storageConnectionId) {
     try {
-      const { token } = await connectedToken(upload.projectId)
+      const { token } = await connectionToken(upload.storageConnectionId)
       await storage.trashFile(token, upload.driveFileId)
     } catch {
       // The file stays in Drive; it is not linked to any drawing.

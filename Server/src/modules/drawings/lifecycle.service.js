@@ -4,7 +4,7 @@ import { badRequest, HttpError, notFound } from '../../lib/httpError.js'
 import { storage, StorageAuthError } from '../../integrations/storage/index.js'
 import { drawingContext } from './drawings.access.js'
 import { canSeeDocument, documentActions, P } from './drawings.policy.js'
-import { connectedToken } from './storage.service.js'
+import { markNeedsReconnect, tokensForRevisions } from './storage.service.js'
 
 /**
  * Archive, restore, Move to Trash and recover (Principal Admin, and Admins holding the permissions).
@@ -118,20 +118,23 @@ export async function trashDocument(req, documentId, { reason, confirmText }) {
 
   const revisions = await prisma.documentRevision.findMany({
     where: { documentId, driveFileId: { not: null }, fileTrashedAt: null },
-    select: { id: true, driveFileId: true },
+    select: { id: true, driveFileId: true, storageConnectionId: true },
   })
-  const { token } = revisions.length ? await connectedToken(document.projectId) : { token: null }
+  // Versions may sit in different Google accounts; each is handled through its own.
+  const access = await accessTo(revisions, document.projectId)
 
   // Trash the files first; if Drive fails part-way, take back what was trashed and change nothing.
   const done = []
+  let current
   try {
     for (const revision of revisions) {
-      await storage.trashFile(token, revision.driveFileId)
+      current = access.get(revision.id)
+      await storage.trashFile(access.get(revision.id).token, revision.driveFileId)
       done.push(revision)
     }
   } catch (error) {
-    for (const revision of done) await storage.untrashFile(token, revision.driveFileId).catch(() => {})
-    throw driveError(error, document.projectId)
+    for (const revision of done) await storage.untrashFile(access.get(revision.id).token, revision.driveFileId).catch(() => {})
+    throw driveError(error, current?.connectionId)
   }
 
   const now = new Date()
@@ -174,23 +177,26 @@ export async function recoverDocument(req, documentId) {
 
   const revisions = await prisma.documentRevision.findMany({
     where: { documentId, driveFileId: { not: null }, fileTrashedAt: { not: null }, fileGoneAt: null },
-    select: { id: true, driveFileId: true },
+    select: { id: true, driveFileId: true, storageConnectionId: true },
   })
-  const { token } = revisions.length ? await connectedToken(document.projectId) : { token: null }
+  // Versions may sit in different Google accounts; each is handled through its own.
+  const access = await accessTo(revisions, document.projectId)
   const recovered = []
   const gone = []
+  let current
   try {
     for (const revision of revisions) {
-      if (await storage.untrashFile(token, revision.driveFileId)) recovered.push(revision.id)
+      current = access.get(revision.id)
+      if (await storage.untrashFile(access.get(revision.id).token, revision.driveFileId)) recovered.push(revision.id)
       else gone.push(revision.id)
     }
   } catch (error) {
     // Put back what was already taken out, so the record and Drive agree.
     for (const id of recovered) {
       const revision = revisions.find((r) => r.id === id)
-      await storage.trashFile(token, revision.driveFileId).catch(() => {})
+      await storage.trashFile(access.get(revision.id).token, revision.driveFileId).catch(() => {})
     }
-    throw driveError(error, document.projectId)
+    throw driveError(error, current?.connectionId)
   }
 
   const now = new Date()
@@ -219,12 +225,18 @@ export async function recoverDocument(req, documentId) {
   return { ...(await result(req, documentId)), filesRecovered: recovered.length, filesGone: gone.length }
 }
 
-function driveError(error, projectId) {
+async function accessTo(revisions, projectId) {
+  try {
+    return await tokensForRevisions(revisions, projectId)
+  } catch (error) {
+    throw driveError(error)
+  }
+}
+
+function driveError(error, connectionId) {
   if (error instanceof HttpError) return error
   if (error instanceof StorageAuthError) {
-    prisma.projectStorageConnection
-      .update({ where: { projectId }, data: { status: 'needs_reconnect', lastError: error.message, lastCheckedAt: new Date() } })
-      .catch(() => {})
+    if (connectionId) markNeedsReconnect(connectionId, error.message).catch(() => {})
     return new HttpError(409, 'STORAGE_RECONNECT_NEEDED', 'This project’s Google Drive needs to be connected again by the Principal Admin.')
   }
   return new HttpError(502, 'STORAGE_UNAVAILABLE', 'Google Drive could not be reached, so nothing was changed. Please try again in a few minutes.')

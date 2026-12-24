@@ -1,4 +1,5 @@
 import { prisma } from '../config/db.js'
+import { PRINCIPAL_GRANTED_PERMISSIONS } from '../config/catalogue.js'
 import { ADMIN, PRINCIPAL_ADMIN, PROTECTED_ROLE_KEYS } from '../config/systemRoles.js'
 import { badRequest, forbidden } from './httpError.js'
 
@@ -43,6 +44,23 @@ export async function assertCanChangeProtectedRoles(req, beforeRoleIds, afterRol
   if (touchesProtected && !(await isPrincipalAdmin(req))) {
     throw forbidden('Only a Principal Admin can assign or remove the Admin and Principal Admin roles')
   }
+  await assertCanAssignRoles(req, afterRoleIds.filter((id) => !beforeRoleIds.includes(id)))
+}
+
+const GRANT_REFUSED = 'Only a Principal Admin can give someone access to manage Google Drive storage'
+
+/** Refuses when permission lists differ on a Principal-only permission and the actor is not a Principal Admin. */
+export async function assertCanChangeGrants(req, beforeKeys, afterKeys) {
+  const changed = PRINCIPAL_GRANTED_PERMISSIONS.some((key) => beforeKeys.includes(key) !== afterKeys.includes(key))
+  if (changed && !(await isPrincipalAdmin(req))) throw forbidden(GRANT_REFUSED)
+}
+
+/** Refuses giving someone a role that holds a Principal-only permission, unless a Principal Admin does it. */
+export async function assertCanAssignRoles(req, roleIds) {
+  const ids = roleIds.filter(Boolean)
+  if (!ids.length || (await isPrincipalAdmin(req))) return
+  const holds = await prisma.rolePermission.count({ where: { roleId: { in: ids }, permission: { key: { in: PRINCIPAL_GRANTED_PERMISSIONS } } } })
+  if (holds) throw forbidden(GRANT_REFUSED)
 }
 
 export function assertNotSelf(req, targetUserId, message = 'You cannot change your own account status') {

@@ -3,6 +3,9 @@ import { logActivity } from '../../lib/activity.js'
 import { isPrincipalAdmin } from '../../lib/adminGuard.js'
 import { HttpError, badRequest, unauthorized } from '../../lib/httpError.js'
 import { checkPassword, hashPassword } from '../../lib/password.js'
+import { portalsOf } from '../../lib/portals.js'
+import { portalLabel } from '../../config/portals.js'
+import { attendanceAccess } from '../attendance/attendance.eligibility.js'
 import { getGlobalPermissions, getProjectAccess } from '../../lib/permissions.js'
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../../lib/tokens.js'
 
@@ -26,9 +29,19 @@ function findByIdentifier(identifier) {
   })
 }
 
-const tokensFor = (user) => ({ accessToken: signAccessToken(user), refreshToken: signRefreshToken(user) })
+const tokensFor = (user, portal) => ({ accessToken: signAccessToken(user, portal), refreshToken: signRefreshToken(user, portal) })
 
-export async function login({ identifier, password }, ipAddress) {
+/** The account must belong to the login page used. Checked only after the password, so it reveals nothing to strangers. */
+async function assertPortal(user, portal, ipAddress) {
+  if (!portal) return
+  const portals = await portalsOf(user.id)
+  if (portals.includes(portal)) return
+  await logActivity({ actorId: user.id, moduleKey: 'users', action: 'login_wrong_portal', entityType: 'user', entityId: user.id, summary: `Tried to sign in on the ${portalLabel(portal)} login`, metadata: { portal, portals }, ipAddress })
+  if (!portals.length) throw new HttpError(403, 'NO_PORTAL', 'You have not been added to a project yet. Please ask your administrator.')
+  throw new HttpError(403, 'WRONG_PORTAL', `This account does not use the ${portalLabel(portal)} login. Please use the ${portals.map(portalLabel).join(' or ')} login.`, { portals })
+}
+
+export async function login({ identifier, password, portal }, ipAddress) {
   const user = await findByIdentifier(identifier)
 
   if (user?.lockedUntil && user.lockedUntil > new Date()) {
@@ -54,13 +67,14 @@ export async function login({ identifier, password }, ipAddress) {
     const [code, message] = STATUS_ERRORS[user.status]
     throw new HttpError(403, code, message)
   }
+  await assertPortal(user, portal, ipAddress)
 
   const updated = await prisma.user.update({
     where: { id: user.id },
     data: { lastLoginAt: new Date(), failedLoginCount: 0, lockedUntil: null },
   })
-  await logActivity({ actorId: user.id, moduleKey: 'users', action: 'login_succeeded', entityType: 'user', entityId: user.id, summary: 'Signed in', ipAddress })
-  return tokensFor(updated)
+  await logActivity({ actorId: user.id, moduleKey: 'users', action: 'login_succeeded', entityType: 'user', entityId: user.id, summary: 'Signed in', ...(portal ? { metadata: { portal } } : {}), ipAddress })
+  return tokensFor(updated, portal)
 }
 
 export async function refresh(token) {
@@ -73,7 +87,7 @@ export async function refresh(token) {
   }
   const user = await prisma.user.findFirst({ where: { id: payload.sub, deletedAt: null, status: 'active' } })
   if (!user || user.tokenVersion !== payload.ver) throw unauthorized()
-  return tokensFor(user)
+  return tokensFor(user, payload.portal)
 }
 
 /** Signs the user out on every device by invalidating all issued tokens. */
@@ -97,7 +111,7 @@ export async function changePassword(req, { currentPassword, newPassword }) {
     },
   })
   await logActivity({ actorId: user.id, moduleKey: 'users', action: 'password_changed', entityType: 'user', entityId: user.id, summary: 'Changed own password', ipAddress: req.ip })
-  return tokensFor(updated)
+  return tokensFor(updated, req.portal)
 }
 
 /**
@@ -106,7 +120,7 @@ export async function changePassword(req, { currentPassword, newPassword }) {
  */
 export async function getSession(req) {
   const userId = req.user.id
-  const [user, global, memberships, modules, principal] = await Promise.all([
+  const [user, global, memberships, modules, principal, portals, attendance] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -124,6 +138,8 @@ export async function getSession(req) {
     prisma.projectMember.findMany({ where: { userId, project: { deletedAt: null } }, select: { projectId: true } }),
     prisma.appModule.findMany({ where: { isEnabled: true }, select: { key: true }, orderBy: { sortOrder: 'asc' } }),
     isPrincipalAdmin(req),
+    portalsOf(userId),
+    attendanceAccess(userId),
   ])
 
   // Differences from the global list, per project: extra grants and removed (denied) permissions.
@@ -151,6 +167,10 @@ export async function getSession(req) {
       isPrincipalAdmin: principal,
       mustChangePassword: user.mustChangePassword,
     },
+    // The portal signed in to, or the first one if the account no longer belongs to it. Null: no role and no project yet.
+    portal: portals.includes(req.portal) ? req.portal : (portals[0] ?? null),
+    portals,
+    attendance: { eligible: attendance.eligible },
     permissions: [...global].sort(),
     projectPermissions,
     projectDenied,

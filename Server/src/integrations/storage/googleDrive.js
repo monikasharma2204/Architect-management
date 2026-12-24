@@ -3,8 +3,8 @@ import { env } from '../../config/env.js'
 import { StorageAuthError, StorageQuotaError, StorageSessionExpiredError, StorageUnavailableError } from './errors.js'
 
 /**
- * Google Drive storage. Each project connects its own Google account (OAuth, done by the Principal
- * Admin). Only the `drive.file` scope is asked for: the app sees just the files and folders it
+ * Google Drive storage. Each project connects its own Google accounts (OAuth, done by the Principal
+ * Admin or someone they allow). Only the `drive.file` scope is asked for: the app sees just the files and folders it
  * created, never the rest of that Drive. Tokens never leave the Server.
  */
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
@@ -54,7 +54,7 @@ export const googleDrive = {
   authUrl: ({ state, codeChallenge }) =>
     newClient().generateAuthUrl({
       access_type: 'offline',
-      prompt: 'consent select_account', // always returns a refresh token, lets the PA pick the project's account
+      prompt: 'consent select_account', // always returns a refresh token, always shows the account chooser
       scope: SCOPES,
       state,
       code_challenge: codeChallenge,
@@ -95,6 +95,11 @@ export const googleDrive = {
   async folderExists(refreshToken, folderId) {
     const data = await call(refreshToken, { url: `${DRIVE}/files/${encodeURIComponent(folderId)}`, params: { fields: 'id,trashed' } })
     return Boolean(data && !data.trashed)
+  },
+
+  /** True when this account holds the file (in the Trash too). The drive.file scope hides everyone else's files. */
+  async hasFile(refreshToken, fileId) {
+    return Boolean(await call(refreshToken, { url: `${DRIVE}/files/${encodeURIComponent(fileId)}`, params: { fields: 'id' } }))
   },
 
   /**

@@ -7,10 +7,13 @@ import Avatar from '../components/ui/Avatar'
 import Dropdown from '../components/ui/Dropdown'
 import Icon from '../components/icons/Icon'
 import { env } from '../config/env'
+import { PORTAL_LABELS } from '../config/portals'
 import { useSession } from '../features/auth/sessionContext'
 
 export default function ProfileMenu() {
-  const { user, can, signOut } = useSession()
+  const { user, portal, can, signOut } = useSession()
+  // Project roles are per project, so those people see their designation or the portal instead.
+  const roleLabel = user.roleLabel ?? user.designation ?? PORTAL_LABELS[portal]
   const { notify } = useToast()
   const [changing, setChanging] = useState(false)
 
@@ -27,7 +30,7 @@ export default function ProfileMenu() {
           <Avatar name={user.name} src={user.avatarUrl} />
           <span className="hidden leading-tight md:block">
             <span className="block text-sm font-semibold text-chocolate">{user.name}</span>
-            {user.roleLabel && <span className="block text-xs text-muted">{user.roleLabel}</span>}
+            {roleLabel && <span className="block text-xs text-muted">{roleLabel}</span>}
           </span>
           <Icon name="chevron-down" size={16} className="hidden text-chocolate md:block" />
         </button>

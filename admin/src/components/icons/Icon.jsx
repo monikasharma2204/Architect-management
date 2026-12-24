@@ -1,8 +1,11 @@
+import { LUCIDE } from './lucide'
+
 /**
  * Small inline SVG icon set (24 x 24, stroke based) so the app needs no icon library.
  * Add a new icon by adding its SVG children under a new key.
  */
 const ICONS = {
+  ...LUCIDE,
   search: <><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></>,
   more: <><circle cx="5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="19" cy="12" r="1.3" /></>,
   key: <><circle cx="8" cy="15" r="4" /><path d="m11 12 9-9M17 6l2 2M15 8l2 2" /></>,
@@ -56,6 +59,7 @@ const ICONS = {
   logout: <><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" /><path d="M10 17l5-5-5-5M15 12H4" /></>,
   user: <><circle cx="12" cy="8" r="4" /><path d="M4 21c.7-4 3.8-6.5 8-6.5s7.3 2.5 8 6.5" /></>,
   building: <><path d="M4 21V5l8-2v18M12 8h8v13" /><path d="M7 8h2M7 12h2M7 16h2M15 12h2M15 16h2M2 21h20" /></>,
+  folder: <><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></>,
   inbox: <><path d="M3 13h5l1.5 3h5L16 13h5" /><path d="M5.5 5h13L21 13v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z" /></>,
   lock: <><rect x="4.5" y="10.5" width="15" height="10" rx="2" /><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" /></>,
   pause: <><circle cx="12" cy="12" r="9" /><path d="M10 9v6M14 9v6" /></>,

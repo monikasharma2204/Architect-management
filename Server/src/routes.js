@@ -4,6 +4,7 @@ import { accessRoutes } from './modules/access/access.routes.js'
 import { activityRoutes } from './modules/activity/activity.routes.js'
 import { auditRoutes } from './modules/audit/audit.routes.js'
 import { approvalsRoutes } from './modules/approvals/approvals.routes.js'
+import { attendanceRoutes } from './modules/attendance/attendance.routes.js'
 import { authRoutes, meRoutes } from './modules/auth/auth.routes.js'
 import { dashboardRoutes } from './modules/dashboard/dashboard.routes.js'
 import { drawingsRoutes } from './modules/drawings/drawings.routes.js'
@@ -43,6 +44,7 @@ secured.use('/approvals', approvalsRoutes)
 secured.use('/notifications', notificationsRoutes)
 secured.use('/activity', activityRoutes)
 secured.use('/dashboard', dashboardRoutes)
+secured.use('/attendance', attendanceRoutes)
 secured.use('/portfolio-content', portfolioContentRoutes)
 secured.use(tasksRoutes) // /projects/:projectId/tasks, /tasks/:id
 secured.use(issuesRoutes) // /projects/:projectId/issues, /issues/:id

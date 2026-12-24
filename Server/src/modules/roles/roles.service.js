@@ -1,6 +1,6 @@
 import { prisma } from '../../config/db.js'
 import { audit } from '../../lib/activity.js'
-import { isPrincipalAdmin, isProtectedRoleKey, PRINCIPAL_ADMIN } from '../../lib/adminGuard.js'
+import { assertCanChangeGrants, isPrincipalAdmin, isProtectedRoleKey, PRINCIPAL_ADMIN } from '../../lib/adminGuard.js'
 import { PROJECT_ONLY_PERMISSIONS } from '../../config/catalogue.js'
 import { SYSTEM_ROLES } from '../../config/systemRoles.js'
 import { badRequest, conflict, forbidden, notFound } from '../../lib/httpError.js'
@@ -11,6 +11,7 @@ const roleSelect = {
   name: true,
   description: true,
   scope: true,
+  portal: true,
   isSystem: true,
   createdAt: true,
   updatedAt: true,
@@ -78,10 +79,11 @@ async function assertNameFree(name, exceptId) {
 export async function createRole(req, { permissionKeys, ...data }) {
   await assertNameFree(data.name)
   assertScopeAllows(data.scope ?? 'global', permissionKeys)
+  await assertCanChangeGrants(req, [], permissionKeys)
   const permissions = await resolvePermissions(permissionKeys)
   const role = await prisma.$transaction(async (tx) => {
     const row = await tx.role.create({
-      data: { ...data, createdById: req.user.id, permissions: { create: permissions.map((p) => ({ permissionId: p.id })) } },
+      data: { ...data, portal: data.portal ?? (data.scope === 'global' ? 'admin' : 'site_team'), createdById: req.user.id, permissions: { create: permissions.map((p) => ({ permissionId: p.id })) } },
       select: roleSelect,
     })
     await audit(req, { moduleKey: 'roles', action: 'role_created', entityType: 'role', entityId: row.id, summary: `Role created: ${row.name}`, metadata: { scope: row.scope, permissionKeys } }, tx)
@@ -94,6 +96,7 @@ export async function updateRole(req, id, data) {
   const role = await loadRole(id)
   await assertCanEditRole(req, role)
   if (data.name && role.isSystem && data.name !== role.name) throw badRequest('Built-in roles cannot be renamed')
+  if (data.portal && role.isSystem && data.portal !== role.portal) throw badRequest('Built-in roles keep their login portal')
   if (data.name) await assertNameFree(data.name, id)
   const updated = await prisma.role.update({ where: { id }, data, select: roleSelect })
   await audit(req, { moduleKey: 'roles', action: 'role_updated', entityType: 'role', entityId: id, summary: `Role updated: ${updated.name}`, metadata: data })
@@ -123,6 +126,7 @@ export async function setRolePermissions(req, id, permissionKeys) {
 
   const before = (await prisma.rolePermission.findMany({ where: { roleId: id }, select: { permission: { select: { key: true } } } })).map((r) => r.permission.key)
   const after = permissions.map((p) => p.key)
+  await assertCanChangeGrants(req, before, after)
   await prisma.$transaction(async (tx) => {
     await tx.rolePermission.deleteMany({ where: { roleId: id } })
     await tx.rolePermission.createMany({ data: permissions.map((p) => ({ roleId: id, permissionId: p.id })) })

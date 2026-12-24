@@ -19,6 +19,7 @@ import LifecycleDialogs from './LifecycleDialogs'
 import { downloadRevision, viewRevision } from './fileAccess'
 import { DecisionDialog } from './ReviewDialogs'
 import { DONE_TEXT } from './reviewText'
+import { canStore } from './storageTargets'
 import UploadDrawingDialog from './UploadDrawingDialog'
 import { useUploads } from './uploadsContext'
 
@@ -70,7 +71,7 @@ function DrawingView({ d, onChanged }) {
   const storage = useAsync(() => (canUpload ? getStorageStatus(d.project.id) : null), `${d.project.id}|${canUpload}`)
   const settings = useAsync(() => (canUpload ? getDrawingSettings() : null), canUpload)
   const access = useAsync(() => (canUpload ? getDrawingAccess(d.project.id) : null), `${d.project.id}|${canUpload}`)
-  const uploadReady = canUpload && storage.data?.connected && settings.data && access.data
+  const uploadReady = canUpload && canStore(storage.data) && settings.data && access.data
 
   const open = (fn, id) => async () => {
     setError(null)
@@ -105,6 +106,7 @@ function DrawingView({ d, onChanged }) {
             {isDocument ? 'Document' : (d.discipline?.name ?? 'No discipline')}
             {isDocument && d.discipline && ` · ${d.discipline.name}`}
             {d.level && ` · ${d.level}`}
+            {d.folder && ` · Folder: ${d.folder.name}`}
           </p>
           {(d.linkedDocument || d.task) && (
             <p className="mt-1 text-sm text-muted">
@@ -154,7 +156,7 @@ function DrawingView({ d, onChanged }) {
             : 'It has been in the Trash for over 30 days, so Google may have removed the files. The history below is kept.'}
         </Alert>
       )}
-      {canUpload && storage.data && !storage.data.connected && (
+      {canUpload && storage.data && !canStore(storage.data) && (
         <Alert tone="info" icon="cloud">
           New versions cannot be uploaded until this project’s Google Drive is connected.
         </Alert>
@@ -213,6 +215,7 @@ function DrawingView({ d, onChanged }) {
           access={access.data}
           drawings={[]}
           preset={d}
+          storage={storage.data}
         />
       )}
     </div>

@@ -1,10 +1,11 @@
 import { prisma } from '../../config/db.js'
 import { audit, diff } from '../../lib/activity.js'
+import { assertCanAssignRoles, assertCanChangeGrants } from '../../lib/adminGuard.js'
 import { badRequest, conflict, forbidden, notFound } from '../../lib/httpError.js'
 import { pageMeta, toPrismaPage } from '../../lib/pagination.js'
 import { env } from '../../config/env.js'
 import { COVER_MAX_BYTES, COVER_TYPES, PROJECT_TYPES } from '../../config/projects.js'
-import { accessibleProjectIds, getGlobalPermissions } from '../../lib/permissions.js'
+import { accessibleProjectIds, getGlobalPermissions, hasPermission } from '../../lib/permissions.js'
 
 const projectSelect = {
   id: true,
@@ -157,6 +158,7 @@ async function resolveTeam(req, members) {
     if (user.status === 'deactivated') throw badRequest(`${user.name} is deactivated and cannot be added to projects`)
     const roleId = member.roleId === undefined ? user.defaultProjectRoleId : member.roleId
     const disciplineAccess = await assertProjectRole(roleId)
+    await assertCanAssignRoles(req, [roleId])
     team.push({ userId: user.id, roleId: roleId ?? null, disciplineAccess })
   }
   return team
@@ -316,7 +318,10 @@ async function assertWritable(project) {
 export async function listMembers(req, projectId) {
   await loadProject(req, projectId)
   const rows = await prisma.projectMember.findMany({ where: { projectId }, select: memberSelect, orderBy: { joinedAt: 'asc' } })
-  return rows.map(toMember)
+  const members = rows.map(toMember)
+  if (await hasPermission(req, 'projects.manage_members', projectId)) return members
+  // Others see who is on the team, not their e-mail addresses or permission adjustments.
+  return members.map(({ overrides: _overrides, ...m }) => ({ ...m, overrides: [], user: { ...m.user, email: null } }))
 }
 
 export async function addMember(req, projectId, data) {
@@ -330,6 +335,7 @@ export async function addMember(req, projectId, data) {
 
   const roleId = data.roleId === undefined ? user.defaultProjectRoleId : data.roleId
   const disciplineAccess = await assertProjectRole(roleId)
+  await assertCanAssignRoles(req, [roleId])
   const member = await prisma.projectMember.create({ data: { ...data, roleId, projectId, disciplineAccess }, select: memberSelect })
   await audit(req, { projectId, moduleKey: 'projects', action: 'member_added', entityType: 'project_member', entityId: member.id, summary: `${member.user.name} added to ${project.name}${member.role ? ` as ${member.role.name}` : ''}`, metadata: { userId: user.id, roleId } })
   return toMember(member)
@@ -346,6 +352,7 @@ export async function updateMember(req, projectId, memberId, data) {
   await assertWritable(project)
   const before = await getMember(projectId, memberId)
   await assertProjectRole(data.roleId)
+  if (data.roleId !== before.role?.id) await assertCanAssignRoles(req, [data.roleId])
   const member = await prisma.projectMember.update({ where: { id: memberId }, data, select: memberSelect })
   await audit(req, {
     projectId,
@@ -379,6 +386,12 @@ export async function setMemberOverrides(req, projectId, memberId, overrides) {
   const permissions = await prisma.permission.findMany({ where: { key: { in: keys } }, select: { id: true, key: true } })
   const unknown = keys.filter((key) => !permissions.some((p) => p.key === key))
   if (unknown.length) throw badRequest('Unknown permission keys', unknown)
+  // Compared with their effect, so turning an "allow" into a "deny" counts as a change too.
+  const current = toMember(member).overrides
+  const allowed = (list) => list.filter((o) => o.effect === 'allow').map((o) => o.permissionKey)
+  const denied = (list) => list.filter((o) => o.effect === 'deny').map((o) => o.permissionKey)
+  await assertCanChangeGrants(req, allowed(current), allowed(overrides))
+  await assertCanChangeGrants(req, denied(current), denied(overrides))
 
   await prisma.$transaction(async (tx) => {
     await tx.projectMemberPermission.deleteMany({ where: { projectMemberId: memberId } })

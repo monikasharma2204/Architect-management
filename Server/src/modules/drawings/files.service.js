@@ -7,7 +7,7 @@ import { randomToken, sha256 } from '../../lib/secretBox.js'
 import { storage, StorageAuthError } from '../../integrations/storage/index.js'
 import { drawingContext } from './drawings.access.js'
 import { canOpenFile, canSeeDocument } from './drawings.policy.js'
-import { connectedToken } from './storage.service.js'
+import { markNeedsReconnect, resolveFileConnection } from './storage.service.js'
 
 /**
  * Opening files. Drive links are never given out. The browser asks for a ticket (signed-in API
@@ -24,6 +24,7 @@ const revisionSelect = {
   revisionLabel: true,
   uploadedById: true,
   driveFileId: true,
+  storageConnectionId: true,
   fileName: true,
   extension: true,
   mimeType: true,
@@ -90,11 +91,14 @@ export async function streamFile(token, res, ipAddress) {
   }
 
   let stream
+  let source
   try {
-    const { token: refreshToken } = await connectedToken(revision.document.projectId)
-    stream = await storage.openFile(refreshToken, revision.driveFileId)
+    // Always the account the file was uploaded to, not the current Primary.
+    source = await resolveFileConnection(revision, revision.document.projectId)
+    stream = await storage.openFile(source.token, revision.driveFileId)
   } catch (error) {
     if (error instanceof StorageAuthError) {
+      if (source) await markNeedsReconnect(source.connection.id, error.message)
       return sendGone(res, 503, 'This project’s Google Drive needs to be connected again by the Principal Admin.')
     }
     return sendGone(res, 503, error.message ?? 'Google Drive could not be reached. Please try again in a few minutes.')

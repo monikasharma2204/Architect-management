@@ -39,9 +39,13 @@ describe('reject, resubmit, approve (the full consultant loop)', () => {
     expect((await api(site.token).get(`/projects/${project.id}/drawings/review`)).status).toBe(403)
     expect((await api(consultantElec.token).get(`/projects/${project.id}/drawings/review`)).status).toBe(403)
   })
-  it('Admin cannot approve (client rule)', async () => {
-    const res = await api(admin.token).post(`/revisions/${first.revisionId}/approve`, {})
-    expect(res.status).toBe(403)
+  it('an Admin approves someone else’s upload, but not their own', async () => {
+    const theirs = await uploadDrawing(consultant, project, newDrawing('S-ADM-1', structural))
+    const res = await api(admin.token).post(`/revisions/${theirs.revisionId}/approve`, {})
+    expect(res.body.data?.status).toBe('gfc')
+    expect((await gfcOf(theirs.documentId)).id).toBe(theirs.revisionId)
+    const own = await uploadDrawing(admin, project, newDrawing('S-ADM-2', structural))
+    expect((await api(admin.token).post(`/revisions/${own.revisionId}/approve`, {})).status).toBe(403)
   })
   it('the consultant cannot approve their own upload', async () => {
     expect((await api(consultant.token).post(`/revisions/${first.revisionId}/approve`, {})).status).toBe(403)

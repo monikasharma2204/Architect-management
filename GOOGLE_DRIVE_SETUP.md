@@ -1,11 +1,11 @@
 # Google Drive setup
 
-Drawings and documents are stored in Google Drive, with **one Google account per project**. The application keeps only
+Drawings and documents are stored in Google Drive, with **one or more Google accounts per project**. The application keeps only
 the details (drawing number, revision, who uploaded, approvals, the Drive file reference) in its database. The files
-themselves live only in that project's Google Drive; they are never kept on the Server or in the database.
+themselves live only in that project's Google Drives; they are never kept on the Server or in the database.
 
-The Server needs **one** "OAuth client" from Google Cloud. With it, the Principal Admin connects each project to that
-project's own Google account. You set up the OAuth client once; after that, connecting a project takes a minute.
+The Server needs **one** "OAuth client" from Google Cloud. With it, the Principal Admin (or someone they allow)
+connects each project to its own Google accounts. You set up the OAuth client once; after that, connecting a project takes a minute.
 
 Nobody else ever needs a project's Google password: people use the Admin app, and the Server fetches files for them.
 
@@ -36,7 +36,7 @@ Nobody else ever needs a project's Google password: people use the Admin app, an
 | `UPLOAD_MAX_BYTES_CEILING` | No | Hard upper limit for one file in bytes (default 500 MB). The everyday limit, 100 MB to start, is edited in the app. |
 
 Until all four required values are set, the project page says *"Google Drive has not been set up on the Server yet"*
-and the Connect button stays disabled. That is the message you see today: the Client ID and secret are still empty.
+and the Connect button stays disabled.
 
 ---
 
@@ -127,10 +127,10 @@ saved sign-ins cannot be read and every project must be reconnected. Changing it
 ## 6. Connect the first project
 
 1. Sign in to the Admin app as the **Principal Admin**.
-2. **Projects** → open the project → **File storage** card → **Connect Google Drive**.
+2. **Drawings & Documents** → choose the project → **Connect Google Drive** (or **Projects** → the project →
+   **File storage** card). Each project is connected separately.
 3. Google opens. Choose (or sign in to) **that project's Google account**, then allow access.
-4. You return to the project page with *"Google Drive connected. The project folders are ready."*
-   The card now shows the account e-mail and how much storage is used.
+4. You return to the page you started from with *"Google Drive connected"*. The project's **File storage** card now shows the account e-mail and how much storage is used.
 5. In that Google account's Drive you will find:
 
    ```
@@ -145,13 +145,22 @@ saved sign-ins cannot be read and every project must be reconnected. Changing it
 
 ## What the integration does
 
-- **Connect / Reconnect / Check connection / Disconnect** on the project's *File storage* card. Only the Principal Admin
-  sees these buttons and the account details; the Server refuses everyone else, whatever the browser sends.
-- **Secure sign-in**: one-time `state` (only its hash is stored, valid 10 minutes, bound to the Principal Admin who
+- **Connect / Reconnect / Check connection / Disconnect** on the project's *File Storage* card. The Principal Admin
+  sees these buttons and the account details, and can allow others: **Projects → the project → Team → ⋯ → Permissions →
+  Manage Google Drive storage**, or through a role. Only a Principal Admin can give or take away this permission. The
+  Server refuses everyone else, whatever the browser sends.
+- **Secure sign-in**: one-time `state` (only its hash is stored, valid 10 minutes, bound to the person who
   started it) and PKCE. The refresh token is encrypted with AES-256-GCM using `STORAGE_TOKEN_KEY` and never leaves the
   Server. Access tokens are fetched when needed and refreshed automatically by Google's library.
-- **One account per project**: once a project has files, it can only be reconnected with the **same** Google account,
-  so files are never orphaned.
+- **Several accounts per project**: *Add Another Google Drive* opens Google's account chooser; the account you sign in to
+  there is the one that is connected (never the Google Cloud owner's account by default). One account is the **Primary**:
+  new files go there. Changing the Primary affects later uploads only; nothing is moved.
+- **Every file remembers its account** and is always opened from it. Keep old accounts connected. *Turn off new uploads*
+  keeps an account for its old files only. *Reconnect* accepts only that same Google account.
+- **Disconnect** is refused while the account holds files of the project. If the same Google account is used by another
+  project, disconnecting it here does not affect that project.
+- **Older files**: files uploaded before several accounts were possible are linked to an account only when the history
+  proves it. Otherwise the card says so, and *Check Connection* asks Google which account really holds them.
 - **Folders**: created automatically on connect, and re-created by *Check connection* if someone deletes one in Drive.
 - **Storage space**: the card shows used and free space of that Google account (checked at most every 30 minutes, and on
   every Check connection). It warns from 85% and strongly from 95%. People who upload are told when it is almost full.
@@ -171,14 +180,14 @@ saved sign-ins cannot be read and every project must be reconnected. Changing it
 | Google shows `redirect_uri_mismatch` | The redirect URI in Google Cloud (step 4) and `GOOGLE_OAUTH_REDIRECT_URI` must match exactly: `http` vs `https`, port, no trailing slash. |
 | Google shows `access_denied` / *app is in testing* | Publish the app (step 3.7), or add the account as a test user. |
 | *Needs reconnecting* | The account's password changed or access was removed. Click **Reconnect** and sign in with the same account. |
-| *Files … are already stored in another Google account* | Sign in with the account that was used first. |
-| *Storage is almost full / full* | Empty that account's Drive Trash or buy more Google storage, then click **Check connection**. |
+| *That is a different Google account* | To reconnect, choose the same account as before. For a new account use **Add Another Google Drive**. |
+| *Storage is almost full / full* | Add another Google Drive and set it as Primary, or free up space in that account and click **Check Connection**. |
 | Every project needs reconnecting after 7 days | The app is still in *Testing*. Publish it (step 3.7), then reconnect once. |
 
 ## Good to know
 
 - Do not move or rename the app's folders in Drive by hand, and do not share them publicly.
-- *Disconnect* stops all uploads and downloads for that project. The files stay in the Google account.
+- *Disconnect* never deletes anything in Google Drive.
 - Malware: the app only accepts PDF, DWG, DXF, DOC, DOCX, XLS, XLSX, JPG, JPEG, PNG and WEBP, and checks each file's
   real type from its first bytes (a renamed `.exe` is refused). Google Drive scans stored files for viruses; a file
   Google flags as harmful is refused on download (the app never overrides that), and the person sees a clear message.

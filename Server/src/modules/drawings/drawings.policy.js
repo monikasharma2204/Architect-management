@@ -9,7 +9,7 @@
  *   allDisciplines: true when the user may see every discipline,
  *   disciplineIds: Set of discipline ids allowed when allDisciplines is false,
  * }
- * Document: { id, kind, status, disciplineId, currentGfcRevisionId, latestIssuedRevisionId }
+ * Document: { id, kind, status, disciplineId, createdById, currentGfcRevisionId, latestIssuedRevisionId }
  * Revision: { id, status, uploadedById, driveFileId }
  */
 
@@ -105,7 +105,7 @@ export function initialRevisionState(ctx, kind, requestedKey, statuses) {
 }
 
 /**
- * Can approve or reject this revision. Only holders of drawings.approve (Architect, Principal Admin)
+ * Can approve or reject this revision. Only holders of drawings.approve (Architect, Admin, Principal Admin)
  * in the drawing's discipline. Uploaders may decide their own submission only when they hold
  * drawings.upload_gfc (an Architect who sent their own drawing for review).
  */
@@ -124,8 +124,11 @@ export const canWithdraw = (ctx, document, revision) =>
 /** Buttons for the document page, so the UI never offers what the Server would refuse. */
 export function documentActions(ctx, document) {
   const active = document.status === 'active'
+  const mine = Boolean(document.createdById) && document.createdById === ctx.userId
   return {
     uploadRevision: active && canUpload(ctx, document.kind, document.disciplineId),
+    // Sorting into folders: people who run the register, and whoever added the record.
+    moveToFolder: active && (has(ctx, P.settings) || has(ctx, P.approve) || (mine && has(ctx, uploadKey(document.kind)))),
     archive: active && has(ctx, P.archive),
     restore: document.status === 'archived' && has(ctx, P.archive),
     delete: document.status === 'archived' && has(ctx, P.delete), // Move to Trash

@@ -88,13 +88,13 @@ export default function ProjectDetailPage() {
           <Avatar name={m.user.name} src={m.user.avatarUrl} size="sm" />
           <div className="min-w-0">
             <p className="truncate font-medium text-chocolate">{m.user.name}</p>
-            <p className="truncate text-xs text-muted">{m.designation || m.user.email}</p>
+            <p className="truncate text-xs text-muted">{m.designation || (canManage && m.user.email)}</p>
           </div>
         </div>
       ),
     },
     { key: 'role', header: 'Project role', render: (m) => (m.role ? <Badge tone="bronze">{m.role.name}</Badge> : <span className="text-xs text-muted">None</span>) },
-    {
+    canManage && {
       key: 'overrides',
       header: 'Adjustments',
       render: (m) => {
@@ -111,7 +111,7 @@ export default function ProjectDetailPage() {
       },
     },
     { key: 'status', header: 'Account', render: (m) => <Badge tone={USER_STATUS[m.user.status]?.tone}>{USER_STATUS[m.user.status]?.label}</Badge> },
-  ]
+  ].filter(Boolean)
 
   return (
     <div className="space-y-6">
@@ -151,7 +151,7 @@ export default function ProjectDetailPage() {
         </Alert>
       )}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <div className="grid gap-6 xl:items-start xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <div className="min-w-0 space-y-6">
         <Card className="p-4 sm:p-5">
           <ProjectCover project={p} className="mb-4 aspect-[16/9] w-full" />

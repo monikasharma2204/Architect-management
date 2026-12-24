@@ -6,6 +6,9 @@ import Modal from '../../components/ui/Modal'
 import Icon from '../../components/icons/Icon'
 import { cn } from '../../utils/cn'
 import { fileSize } from '../../utils/fileSize'
+import { DisciplineField, FolderField } from './FilingFields'
+import StorageChoice from './StorageChoice'
+import { defaultTarget } from './storageTargets'
 import { useUploads } from './uploadsContext'
 
 const STEPS = ['What', 'Details', 'File', 'Check']
@@ -24,16 +27,17 @@ const STATUS_HELP = {
  * Step-by-step upload: 1 what (new drawing or new version), 2 details, 3 file, 4 check and upload.
  * The file goes up in the background (Uploads tray), so the dialog closes straight away.
  * `preset`: a drawing row to upload a new version of (skips step 1).
+ * `folderId`: the folder open on the page, chosen to start with. `onListsChanged`: a folder or discipline was added here.
  */
-export default function UploadDrawingDialog({ open, onClose, project, settings, access, drawings, preset }) {
+export default function UploadDrawingDialog({ open, onClose, preset, ...props }) {
   return (
     <Modal open={open} title={preset ? `New version of ${preset.docNumber}` : 'Upload drawing'} size="md" onClose={onClose}>
-      {open && <UploadForm key={preset?.id ?? 'new'} onClose={onClose} project={project} settings={settings} access={access} drawings={drawings} preset={preset} />}
+      {open && <UploadForm key={preset?.id ?? 'new'} onClose={onClose} preset={preset} {...props} />}
     </Modal>
   )
 }
 
-function UploadForm({ onClose, project, settings, access, drawings, preset }) {
+function UploadForm({ onClose, project, settings, access, drawings, preset, folders = [], folderId = '', storage, onListsChanged }) {
   const { enqueue } = useUploads()
   const canChooseStatus = access.permissions.includes('drawings.upload_gfc')
   const statuses = settings.issueStatuses.filter((s) => s.isActive && s.selectableByArchitect)
@@ -46,14 +50,17 @@ function UploadForm({ onClose, project, settings, access, drawings, preset }) {
     docNumber: '',
     title: '',
     disciplineId: disciplines.length === 1 ? disciplines[0].id : '',
+    folderId,
     level: '',
     description: '',
     issueStatusKey: canChooseStatus ? (statuses.find((s) => s.isGfc)?.key ?? '') : '',
     notes: '',
+    storageConnectionId: defaultTarget(storage),
   })
   const [file, setFile] = useState(null)
   const [errors, setErrors] = useState({})
-  const set = (field) => (event) => setForm((f) => ({ ...f, [field]: event.target.value }))
+  const setValue = (field) => (value) => setForm((f) => ({ ...f, [field]: value }))
+  const set = (field) => (event) => setValue(field)(event.target.value)
 
   const revisionTarget = kind === 'new_revision' ? (preset ?? drawings.find((d) => d.id === form.documentId)) : null
   const chosenStatus = statuses.find((s) => s.key === form.issueStatusKey)
@@ -103,7 +110,7 @@ function UploadForm({ onClose, project, settings, access, drawings, preset }) {
   }
 
   const submit = () => {
-    const common = { fileName: file.name, size: file.size, notes: form.notes.trim() || undefined, issueStatusKey: canChooseStatus ? form.issueStatusKey : undefined }
+    const common = { fileName: file.name, size: file.size, notes: form.notes.trim() || undefined, issueStatusKey: canChooseStatus ? form.issueStatusKey : undefined, storageConnectionId: form.storageConnectionId || undefined }
     const request =
       kind === 'new_revision'
         ? { target: 'new_revision', documentId: form.documentId, ...common }
@@ -113,6 +120,7 @@ function UploadForm({ onClose, project, settings, access, drawings, preset }) {
               docNumber: form.docNumber.trim(),
               title: form.title.trim(),
               disciplineId: form.disciplineId,
+              folderId: form.folderId || undefined,
               level: form.level.trim() || undefined,
               description: form.description.trim() || undefined,
             },
@@ -173,19 +181,24 @@ function UploadForm({ onClose, project, settings, access, drawings, preset }) {
           ) : (
             <>
               <div className="grid gap-4 sm:grid-cols-2">
-                <TextField label="Drawing number" hint="For example S-101" value={form.docNumber} onChange={set('docNumber')} error={errors.docNumber} required maxLength={50} autoComplete="off" />
-                <SelectField
+                <DisciplineField
                   label="Discipline"
+                  disciplines={disciplines}
                   value={form.disciplineId}
-                  onChange={set('disciplineId')}
+                  onChange={setValue('disciplineId')}
                   placeholder="Choose a discipline"
-                  options={disciplines.map((d) => ({ value: d.id, label: d.name }))}
                   error={errors.disciplineId}
                   required
+                  canAdd={access.permissions.includes('drawings.settings')}
+                  onAdded={onListsChanged}
                 />
+                <FolderField project={project} folders={folders} value={form.folderId} onChange={setValue('folderId')} onAdded={onListsChanged} />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField label="Drawing number" hint="For example S-101" value={form.docNumber} onChange={set('docNumber')} error={errors.docNumber} required maxLength={50} autoComplete="off" />
+                <TextField label="Floor or area (optional)" hint="For example Ground floor, Terrace" value={form.level} onChange={set('level')} maxLength={60} />
               </div>
               <TextField label="Drawing name" hint="For example Ground floor slab reinforcement" value={form.title} onChange={set('title')} error={errors.title} required maxLength={200} />
-              <TextField label="Floor or area (optional)" hint="For example Ground floor, Terrace" value={form.level} onChange={set('level')} maxLength={60} />
               <TextAreaField label="Drawing description (optional)" hint="What this drawing shows" value={form.description} onChange={set('description')} maxLength={2000} />
             </>
           )}
@@ -216,7 +229,7 @@ function UploadForm({ onClose, project, settings, access, drawings, preset }) {
               {errors.issueStatusKey && <Alert className="mt-2">{errors.issueStatusKey}</Alert>}
             </fieldset>
           ) : (
-            <Alert tone="info">This drawing will be sent to the Architect for review. The site team will see it only after it is approved.</Alert>
+            <Alert tone="info">This drawing will be sent for review by the Architect or an Admin. The site team will see it only after it is approved.</Alert>
           )}
 
           <TextAreaField
@@ -240,18 +253,20 @@ function UploadForm({ onClose, project, settings, access, drawings, preset }) {
                 ? ['Drawing', `${revisionTarget.docNumber} – ${revisionTarget.title} (new version)`]
                 : ['Drawing', `${form.docNumber.trim()} – ${form.title.trim()}`],
               kind === 'new_drawing' ? ['Discipline', disciplines.find((d) => d.id === form.disciplineId)?.name] : null,
+              kind === 'new_drawing' ? ['Folder', folders.find((f) => f.id === form.folderId)?.name ?? 'Not in a folder'] : null,
               ['Status', canChooseStatus ? chosenStatus?.name : 'Under Review'],
               ['Version', kind === 'new_drawing' ? 'V1' : 'Next version number (given automatically)'],
               ['File', `${file.name} · ${file.name.split('.').pop().toUpperCase()} · ${fileSize(file.size)}`],
               form.notes.trim() ? ['Notes', form.notes.trim()] : null,
             ].filter(Boolean)}
           />
+          <StorageChoice storage={storage} value={form.storageConnectionId} onChange={setValue('storageConnectionId')} />
           <Alert tone="info" icon={goesLive ? 'check-circle' : 'clock'}>
             {goesLive
               ? 'As soon as the upload finishes, this becomes the current GFC drawing and the site team can see it.'
               : canChooseStatus && chosenStatus?.key !== 'under_review'
                 ? `It will be shared as ${chosenStatus?.name}. The current GFC drawing stays as it is.`
-                : 'It will wait for the Architect’s review before anyone on site can see it.'}
+                : 'It will wait for review by the Architect or an Admin before anyone on site can see it.'}
           </Alert>
         </div>
       )}

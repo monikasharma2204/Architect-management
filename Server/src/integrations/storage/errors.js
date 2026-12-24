@@ -14,9 +14,9 @@ export class StorageUnavailableError extends Error {
   }
 }
 
-/** The project's Google account has no space left. */
+/** A Google account has no space left. */
 export class StorageQuotaError extends Error {
-  constructor(message = 'This project’s Google Drive is full. Ask the Principal Admin to free up space or add storage to that Google account.') {
+  constructor(message = 'This Google Drive is full, so the file was not saved. Ask the Principal Admin to free up space or make another Google Drive the Primary.') {
     super(message)
     this.code = 'STORAGE_FULL'
   }

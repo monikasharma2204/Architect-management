@@ -6,7 +6,7 @@ import { canDecide, canWithdraw, P, seesUnreleased } from './drawings.policy.js'
 
 /**
  * Review of Under Review revisions (client rules, 17 Dec 2026):
- * - Approve (Architect or Principal Admin): becomes GFC at once, the previous GFC is superseded.
+ * - Approve (Architect, Admin or Principal Admin; Admin added 24 Dec 2026): becomes GFC at once, the previous GFC is superseded.
  * - Reject: a comment of at least 10 characters; the uploader fixes it and uploads a resubmission.
  * - Withdraw: the uploader, before anyone decides.
  * Each decision runs in one transaction with the drawing row locked, so two people deciding at the
@@ -55,7 +55,7 @@ async function closeApproval(tx, revisionId, status, req, remarks) {
 
 export async function approve(req, revisionId, { comment }) {
   const { revision, ctx } = await loadRevision(req, revisionId)
-  if (!canDecide(ctx, revision.document, revision)) throw forbidden('Only the Architect or the Principal Admin can approve drawings.')
+  if (!canDecide(ctx, revision.document, revision)) throw forbidden('Only an Architect, an Admin or the Principal Admin can approve drawings, and not their own upload.')
 
   return prisma.$transaction(async (tx) => {
     const fresh = await lockForDecision(tx, revision)
@@ -98,7 +98,7 @@ export async function approve(req, revisionId, { comment }) {
 
 export async function reject(req, revisionId, { comment }) {
   const { revision, ctx } = await loadRevision(req, revisionId)
-  if (!canDecide(ctx, revision.document, revision)) throw forbidden('Only the Architect or the Principal Admin can reject drawings.')
+  if (!canDecide(ctx, revision.document, revision)) throw forbidden('Only an Architect, an Admin or the Principal Admin can reject drawings, and not their own upload.')
 
   return prisma.$transaction(async (tx) => {
     const fresh = await lockForDecision(tx, revision)

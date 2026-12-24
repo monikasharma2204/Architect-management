@@ -5,6 +5,17 @@ export const getDrawingSettings = () => apiRequest('/drawing-settings')
 export const getDrawingAccess = (projectId) => apiRequest(`/projects/${projectId}/drawings/access`)
 export const listDrawings = (projectId, query) => apiRequest(`/projects/${projectId}/drawings`, { query, withMeta: true })
 
+// Disciplines (company-wide list)
+export const createDiscipline = (body) => apiRequest('/disciplines', { method: 'POST', body })
+export const updateDiscipline = (id, body) => apiRequest(`/disciplines/${id}`, { method: 'PATCH', body })
+
+// Folders
+export const listFolders = (projectId) => apiRequest(`/projects/${projectId}/drawing-folders`)
+export const createFolder = (projectId, name) => apiRequest(`/projects/${projectId}/drawing-folders`, { method: 'POST', body: { name } })
+export const renameFolder = (id, name) => apiRequest(`/drawing-folders/${id}`, { method: 'PATCH', body: { name } })
+export const deleteFolder = (id) => apiRequest(`/drawing-folders/${id}`, { method: 'DELETE' })
+export const moveToFolder = (documentId, folderId) => apiRequest(`/drawings/${documentId}/folder`, { method: 'PUT', body: { folderId } })
+
 // Resumable uploads
 export const startUpload = (projectId, body) => apiRequest(`/projects/${projectId}/uploads`, { method: 'POST', body })
 export const listMyUploads = (projectId) => apiRequest(`/projects/${projectId}/uploads`)

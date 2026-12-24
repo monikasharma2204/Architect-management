@@ -20,6 +20,7 @@ const userSelect = {
   phone: true,
   designation: true,
   avatarUrl: true,
+  attendanceEnabled: true,
   status: true,
   statusReason: true,
   statusChangedAt: true,
@@ -43,7 +44,7 @@ const toUser = ({ roles, _count, lockedUntil, ...user }) => ({
   projectCount: _count.memberships,
 })
 
-const AUDITED_FIELDS = ['name', 'email', 'username', 'phone', 'designation', 'avatarUrl', 'defaultProjectRoleId']
+const AUDITED_FIELDS = ['name', 'email', 'username', 'phone', 'designation', 'avatarUrl', 'defaultProjectRoleId', 'attendanceEnabled']
 
 export async function listUsers({ search, status, roleId, ...page }) {
   const where = {

@@ -33,19 +33,19 @@ describe('dashboard widgets', () => {
     expect(res.body.data[0]).toMatchObject({ id: other.id, hasCover: false, progress: 60 })
   })
 
-  it('pending drawing approvals: Principal Admin may decide, Admin may not', async () => {
+  it('pending drawing approvals: Principal Admin and Admin may decide', async () => {
     const forPa = await api(pa.token).get(`/dashboard/pending-approvals?projectId=${project.id}`)
     const item = forPa.body.data.items.find((i) => i.type === 'drawing')
     expect(item.canDecide).toBe(true)
     expect(item.documentId).toBeTruthy()
     const forAdmin = await api(admin.token).get(`/dashboard/pending-approvals?projectId=${project.id}`)
-    expect(forAdmin.body.data.items.find((i) => i.type === 'drawing').canDecide).toBe(false)
+    expect(forAdmin.body.data.items.find((i) => i.type === 'drawing').canDecide).toBe(true)
   })
 
   it('pending actions count drawing reviews only for approvers', async () => {
     const forPa = await api(pa.token).get(`/dashboard/pending-actions?projectId=${project.id}`)
     expect(forPa.body.data.find((a) => a.key === 'review_drawings')?.count).toBe(1)
     const forAdmin = await api(admin.token).get(`/dashboard/pending-actions?projectId=${project.id}`)
-    expect(forAdmin.body.data.find((a) => a.key === 'review_drawings')).toBeUndefined()
+    expect(forAdmin.body.data.find((a) => a.key === 'review_drawings')?.count).toBe(1)
   })
 })

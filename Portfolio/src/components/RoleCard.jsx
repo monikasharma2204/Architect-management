@@ -5,8 +5,8 @@ const CARD_CLASS =
   'group relative flex h-full min-h-64 flex-col border border-line bg-white p-7 no-underline transition-[border-color,box-shadow,transform] duration-300 ease-elegant hover:-translate-y-1 hover:border-bronze hover:shadow-soft'
 
 /**
- * Clickable card on the Project Login page. Roles with an `href` (Admin) open another app;
- * the rest open their login page on this website.
+ * Clickable card on the Project Login page: opens the role's sign-in page in the management app.
+ * Without an address (`href`) it opens the page on this website that explains sign-in is not set up.
  */
 export default function RoleCard({ role, number }) {
   const content = (

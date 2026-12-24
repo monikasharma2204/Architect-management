@@ -18,16 +18,19 @@ import { listDocuments } from '../../services/drawings.service'
 import { formatDate } from '../../utils/date'
 import { fileSize } from '../../utils/fileSize'
 import FileTypeIcon from './FileTypeIcon'
+import { DisciplineField, FolderField } from './FilingFields'
 import { downloadRevision, viewRevision } from './fileAccess'
 import LifecycleDialogs from './LifecycleDialogs'
 import { FilePicker } from './UploadDrawingDialog'
+import StorageChoice from './StorageChoice'
+import { defaultTarget } from './storageTargets'
 import { useUploads } from './uploadsContext'
 
 /**
  * Other project documents: site, client and Architect instructions, specifications, submittals,
  * certificates, photographs… They keep versions like drawings, but have no GFC classification.
  */
-export default function DocumentsPanel({ project, settings, access, drawings, canUpload, storageReady }) {
+export default function DocumentsPanel({ project, settings, access, drawings, canUpload, storage, storageReady, folders, folderId, onListsChanged, onMove, version: pageVersion }) {
   const { version } = useUploads()
   const { notify } = useToast()
   const navigate = useNavigate()
@@ -36,7 +39,14 @@ export default function DocumentsPanel({ project, settings, access, drawings, ca
   const [action, setAction] = useState(null)
   const [fileError, setFileError] = useState(null)
   const [changed, setChanged] = useState(0)
-  const list = useAsync(() => listDocuments(project.id, query), `${project.id}|${JSON.stringify(query)}|${version}|${changed}`)
+  // Opening another folder starts at its first page.
+  const [shownFolder, setShownFolder] = useState(folderId)
+  if (shownFolder !== folderId) {
+    setShownFolder(folderId)
+    setQuery((cur) => ({ ...cur, page: 1 }))
+  }
+  const filters = { ...query, folderId }
+  const list = useAsync(() => listDocuments(project.id, filters), `${project.id}|${JSON.stringify(filters)}|${version}|${changed}|${pageVersion}`)
   const setSearch = useCallback((q) => setQuery((cur) => ({ ...cur, q, page: 1 })), [])
   const categories = settings.documentCategories
   const categoryName = (key) => categories.find((c) => c.key === key)?.name ?? key
@@ -66,6 +76,7 @@ export default function DocumentsPanel({ project, settings, access, drawings, ca
             <p className="text-xs text-muted">
               {d.docNumber ? `${d.docNumber} · ` : ''}
               {categoryName(d.category)}
+              {d.folder && ` · ${d.folder.name}`}
             </p>
             {(d.linkedDocument || d.task) && (
               <p className="text-xs text-muted">
@@ -163,6 +174,7 @@ export default function DocumentsPanel({ project, settings, access, drawings, ca
                   items={[
                     { label: 'Details and versions', icon: 'history', onClick: () => navigate(`/drawings/${d.id}`) },
                     d.actions.uploadRevision && storageReady && { label: 'Upload new version', icon: 'upload', onClick: () => setUploading({ preset: d }) },
+                    d.actions.moveToFolder && { label: 'Move to folder', icon: 'folder', onClick: () => onMove(d) },
                     d.actions.archive && { label: 'Archive', icon: 'archive', onClick: () => setAction({ type: 'archive', doc: d }) },
                   ]}
                 />
@@ -173,10 +185,10 @@ export default function DocumentsPanel({ project, settings, access, drawings, ca
         ) : (
           <EmptyState
             icon="document"
-            title={query.q || query.category ? 'No documents match' : 'No documents yet'}
+            title={query.q || query.category || folderId ? 'No documents match' : 'No documents yet'}
             message={
-              query.q || query.category
-                ? 'Try another type or search.'
+              query.q || query.category || folderId
+                ? 'Try another folder, type or search.'
                 : 'Site instructions, specifications, submittals, certificates and photographs will appear here.'
             }
           />
@@ -188,9 +200,13 @@ export default function DocumentsPanel({ project, settings, access, drawings, ca
         preset={uploading?.preset ?? null}
         onClose={() => setUploading(null)}
         project={project}
+        storage={storage}
         settings={settings}
         access={access}
         drawings={drawings}
+        folders={folders}
+        folderId={folderId === 'none' ? '' : folderId}
+        onListsChanged={onListsChanged}
       />
       <LifecycleDialogs
         action={action}
@@ -213,13 +229,14 @@ function UploadDocumentDialog({ open, preset, onClose, ...props }) {
   )
 }
 
-function UploadDocumentForm({ preset, onClose, project, settings, access, drawings }) {
+function UploadDocumentForm({ preset, onClose, project, settings, access, drawings, folders, folderId, storage, onListsChanged }) {
   const { enqueue } = useUploads()
   const disciplines = settings.disciplines.filter((d) => d.isActive && (access.allDisciplines || access.disciplineIds.includes(d.id)))
-  const [form, setForm] = useState({ title: '', category: '', docNumber: '', disciplineId: '', linkedDocumentId: '', description: '', notes: '' })
+  const [form, setForm] = useState({ title: '', category: '', docNumber: '', disciplineId: '', folderId, linkedDocumentId: '', description: '', notes: '', storageConnectionId: defaultTarget(storage) })
   const [file, setFile] = useState(null)
   const [errors, setErrors] = useState({})
-  const set = (field) => (event) => setForm((f) => ({ ...f, [field]: event.target.value }))
+  const setValue = (field) => (value) => setForm((f) => ({ ...f, [field]: value }))
+  const set = (field) => (event) => setValue(field)(event.target.value)
 
   const pickFile = (picked) => {
     if (!picked) return
@@ -249,7 +266,7 @@ function UploadDocumentForm({ preset, onClose, project, settings, access, drawin
     if (!file) next.file = 'Choose the file to upload.'
     setErrors(next)
     if (Object.keys(next).length) return
-    const common = { fileName: file.name, size: file.size, notes: form.notes.trim() || undefined }
+    const common = { fileName: file.name, size: file.size, notes: form.notes.trim() || undefined, storageConnectionId: form.storageConnectionId || undefined }
     const request = preset
       ? { target: 'new_revision', documentId: preset.id, ...common }
       : {
@@ -259,6 +276,7 @@ function UploadDocumentForm({ preset, onClose, project, settings, access, drawin
             category: form.category,
             docNumber: form.docNumber.trim() || undefined,
             disciplineId: form.disciplineId || undefined,
+            folderId: form.folderId || undefined,
             linkedDocumentId: form.linkedDocumentId || undefined,
             description: form.description.trim() || undefined,
           },
@@ -292,26 +310,30 @@ function UploadDocumentForm({ preset, onClose, project, settings, access, drawin
           </div>
           <TextField label="Document name" hint="For example Shift column C4 by 150 mm" value={form.title} onChange={set('title')} error={errors.title} required maxLength={200} />
           <div className="grid gap-4 sm:grid-cols-2">
-            <SelectField
+            <DisciplineField
               label="Discipline (optional)"
+              disciplines={disciplines}
               value={form.disciplineId}
-              onChange={set('disciplineId')}
+              onChange={setValue('disciplineId')}
               placeholder="Not specific"
-              options={disciplines.map((d) => ({ value: d.id, label: d.name }))}
+              canAdd={access.permissions.includes('drawings.settings')}
+              onAdded={onListsChanged}
             />
-            <SelectField
-              label="About a drawing (optional)"
-              value={form.linkedDocumentId}
-              onChange={set('linkedDocumentId')}
-              placeholder="Not linked"
-              options={drawings.map((d) => ({ value: d.id, label: `${d.docNumber} – ${d.title}` }))}
-            />
+            <FolderField project={project} folders={folders} value={form.folderId} onChange={setValue('folderId')} onAdded={onListsChanged} />
           </div>
+          <SelectField
+            label="About a drawing (optional)"
+            value={form.linkedDocumentId}
+            onChange={set('linkedDocumentId')}
+            placeholder="Not linked"
+            options={drawings.map((d) => ({ value: d.id, label: `${d.docNumber} – ${d.title}` }))}
+          />
           <TextAreaField label="Description (optional)" value={form.description} onChange={set('description')} maxLength={2000} />
         </>
       )}
       <FilePicker file={file} onPick={pickFile} settings={settings} error={errors.file} />
       <TextAreaField label="Remarks (optional)" value={form.notes} onChange={set('notes')} maxLength={2000} />
+      <StorageChoice storage={storage} value={form.storageConnectionId} onChange={setValue('storageConnectionId')} />
       <div className="flex flex-wrap justify-end gap-3 border-t border-line pt-4">
         <Button variant="outline" onClick={onClose}>
           Cancel

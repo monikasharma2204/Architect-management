@@ -22,6 +22,7 @@ export async function authenticate(req, _res, next) {
   if (!user || user.tokenVersion !== payload.ver) throw unauthorized()
 
   req.user = user
+  req.portal = payload.portal
   next()
 }
 

@@ -19,8 +19,8 @@ export function progressTone(p) {
 
 /** Quick links on each project card: the module page opens with this project selected in the header. */
 export const PROJECT_LINKS = [
-  { key: 'overview', label: 'Overview', icon: 'chart' },
-  { key: 'documents', label: 'Documents', icon: 'document', path: '/drawings', permission: 'drawings.view' },
-  { key: 'tasks', label: 'Tasks', icon: 'check-square', path: '/tasks', permission: 'tasks.view' },
-  { key: 'manpower', label: 'Manpower', icon: 'users', path: '/manpower', permission: 'manpower.view' },
+  { key: 'overview', label: 'Overview', icon: 'lucide-chart-column' },
+  { key: 'documents', label: 'Documents', icon: 'lucide-file-text', path: '/drawings', permission: 'drawings.view' },
+  { key: 'tasks', label: 'Tasks', icon: 'lucide-square-check-big', path: '/tasks', permission: 'tasks.view' },
+  { key: 'manpower', label: 'Manpower', icon: 'lucide-users', path: '/manpower', permission: 'manpower.attendance_view' },
 ]

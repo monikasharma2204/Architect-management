@@ -88,6 +88,7 @@ async function seedRoles() {
           name: definition.name,
           description: definition.description,
           scope: definition.scope,
+          portal: definition.portal,
           defaultDisciplineAccess: definition.defaultDisciplineAccess ?? 'all',
           isSystem: true,
         },
@@ -108,7 +109,7 @@ const SEED_FLAG = 'seed.drawingsRules20261217'
 
 /**
  * One-time update for installs created before the client confirmed the drawing rules (17 Dec 2026):
- * Admin loses drawings.approve, and the built-in project roles get the confirmed drawings permissions
+ * the built-in roles get the confirmed drawings permissions
  * (other modules' permissions are left as edited). Runs once; later edits in Roles are kept.
  */
 async function applyDrawingRulesOnce() {
@@ -127,7 +128,31 @@ async function applyDrawingRulesOnce() {
     ])
   }
   await prisma.appSetting.create({ data: { key: SEED_FLAG, value: true } })
-  console.log(`Applied the confirmed drawing permissions (Admin no longer approves drawings).`)
+  console.log(`Applied the confirmed drawing permissions.`)
+}
+
+const PORTALS_FLAG = 'seed.portalsAttendance20261224'
+
+/**
+ * One-time update (24 Dec 2026): attendance permissions for Admin and Site Team, and a read-only
+ * Contractor. Runs once; later edits in Roles are kept.
+ */
+async function applyPortalRulesOnce() {
+  if (await prisma.appSetting.findUnique({ where: { key: PORTALS_FLAG } })) return
+  const change = async (roleKey, { add = [], remove = [] }) => {
+    const role = await prisma.role.findUnique({ where: { key: roleKey } })
+    if (!role) return
+    const added = await prisma.permission.findMany({ where: { key: { in: add } }, select: { id: true } })
+    await prisma.rolePermission.createMany({ data: added.map((p) => ({ roleId: role.id, permissionId: p.id })), skipDuplicates: true })
+    await prisma.rolePermission.deleteMany({ where: { roleId: role.id, permission: { key: { in: remove } } } })
+  }
+  await change('admin', { add: ['manpower.attendance_view', 'manpower.attendance_manage', 'manpower.settings'] })
+  await change('site_team', { add: ['manpower.attendance_self'] })
+  await change('contractor', { remove: ['tasks.edit', 'issues.create'] })
+  const contractor = SYSTEM_ROLES.find((r) => r.key === 'contractor')
+  await prisma.role.updateMany({ where: { key: 'contractor' }, data: { description: contractor.description } })
+  await prisma.appSetting.create({ data: { key: PORTALS_FLAG, value: true } })
+  console.log('Applied the login portal and attendance permissions.')
 }
 
 /** Disciplines, consultant designations, issue statuses and settings: added when missing, never overwritten. */
@@ -163,6 +188,7 @@ try {
   await migrateLegacyAdministrator()
   const created = await seedRoles()
   await applyDrawingRulesOnce()
+  await applyPortalRulesOnce()
   await seedDrawingLists()
   console.log(`Seeded ${CATALOGUE.length} modules. Built-in roles created: ${created.length ? created.join(', ') : 'none (already present)'}.`)
 

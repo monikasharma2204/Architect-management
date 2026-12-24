@@ -5,8 +5,23 @@ import { authorize } from '../../middleware/authorize.js'
 import { validate } from '../../middleware/validate.js'
 import { drawingContext } from './drawings.access.js'
 import { documentActions, P } from './drawings.policy.js'
-import { archiveSchema, documentParams, memberDrawingAccessSchema, memberParams, projectParams, trashSchema } from './drawings.schema.js'
+import {
+  archiveSchema,
+  createDisciplineSchema,
+  disciplineParams,
+  documentParams,
+  folderParams,
+  folderSchema,
+  memberDrawingAccessSchema,
+  memberParams,
+  moveToFolderSchema,
+  projectParams,
+  trashSchema,
+  updateDisciplineSchema,
+} from './drawings.schema.js'
 import { getDrawing } from './detail.service.js'
+import * as disciplines from './disciplines.service.js'
+import * as folders from './folders.service.js'
 import * as lifecycle from './lifecycle.service.js'
 import * as settings from './settings.service.js'
 
@@ -20,6 +35,31 @@ const anyDrawingAccess = authorize([P.view, P.documentsView, P.settings], { anyP
 
 // Lists and limits for forms and filters (disciplines, designations, statuses, upload limit).
 drawingsRoutes.get('/drawing-settings', anyDrawingAccess, async (_req, res) => ok(res, await settings.getDrawingSettings()))
+
+// The company-wide discipline list.
+drawingsRoutes.post('/disciplines', authorize(P.settings), validate({ body: createDisciplineSchema }), async (req, res) =>
+  ok(res, await disciplines.createDiscipline(req, req.valid.body)),
+)
+drawingsRoutes.patch('/disciplines/:disciplineId', authorize(P.settings), validate({ params: disciplineParams, body: updateDisciplineSchema }), async (req, res) =>
+  ok(res, await disciplines.updateDiscipline(req, req.valid.params.disciplineId, req.valid.body)),
+)
+
+// Folders that sort a project's drawings and documents (permission checks are in the service).
+drawingsRoutes.get('/projects/:projectId/drawing-folders', validate({ params: projectParams }), async (req, res) =>
+  ok(res, await folders.listFolders(req, req.valid.params.projectId)),
+)
+drawingsRoutes.post('/projects/:projectId/drawing-folders', validate({ params: projectParams, body: folderSchema }), async (req, res) =>
+  ok(res, await folders.createFolder(req, req.valid.params.projectId, req.valid.body)),
+)
+drawingsRoutes.patch('/drawing-folders/:folderId', validate({ params: folderParams, body: folderSchema }), async (req, res) =>
+  ok(res, await folders.renameFolder(req, req.valid.params.folderId, req.valid.body)),
+)
+drawingsRoutes.delete('/drawing-folders/:folderId', validate({ params: folderParams }), async (req, res) =>
+  ok(res, await folders.deleteFolder(req, req.valid.params.folderId)),
+)
+drawingsRoutes.put('/drawings/:documentId/folder', validate({ params: documentParams, body: moveToFolderSchema }), async (req, res) =>
+  ok(res, await folders.moveToFolder(req, req.valid.params.documentId, req.valid.body)),
+)
 
 // What the signed-in user may do on a project's drawings, for the UI.
 drawingsRoutes.get('/projects/:projectId/drawings/access', validate({ params: projectParams }), async (req, res) => {

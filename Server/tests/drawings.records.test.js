@@ -76,7 +76,7 @@ describe('other documents', () => {
     expect(instruction).toMatchObject({ kind: 'document', category: 'site_instruction', linkedDocumentId: drawing.id })
     expect(instruction.latestIssuedRevision).toMatchObject({ status: 'issued', issueStatusId: null, revisionLabel: 'V1' })
     const file = fakeState.files.get(instruction.latestIssuedRevision.driveFileId)
-    const connection = await prisma.projectStorageConnection.findUnique({ where: { projectId: project.id } })
+    const connection = await prisma.projectStorageConnection.findFirst({ where: { projectId: project.id } })
     expect(file.parentId).toBe(connection.folderIds.documents)
   })
 

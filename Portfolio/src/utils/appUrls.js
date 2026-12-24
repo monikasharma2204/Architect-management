@@ -9,5 +9,7 @@ const withoutTrailingSlash = (url) => (url ? url.trim().replace(/\/+$/, '') : ''
 
 export const ADMIN_APP_URL = withoutTrailingSlash(import.meta.env.VITE_ADMIN_APP_URL)
 
-/** The Admin app's own sign-in page, or '' when the address is not configured. */
-export const ADMIN_LOGIN_URL = ADMIN_APP_URL ? `${ADMIN_APP_URL}/login` : ''
+/** Sign-in page of a role (admin, architect, client, site-team, contractor), or '' when the address is not configured. */
+export const roleLoginUrl = (roleId) => (ADMIN_APP_URL ? `${ADMIN_APP_URL}/login/${roleId}` : '')
+
+export const ADMIN_LOGIN_URL = roleLoginUrl('admin')

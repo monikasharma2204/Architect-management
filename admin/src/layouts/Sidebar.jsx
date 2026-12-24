@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
 import Icon from '../components/icons/Icon'
+import { useSession } from '../features/auth/sessionContext'
+import { useLanguage } from '../i18n/languageContext'
 import { cn } from '../utils/cn'
 import SidebarItem from './SidebarItem'
 import { useVisibleModules } from './useVisibleModules'
@@ -22,11 +24,15 @@ function Brand({ collapsed }) {
 
 function NavList({ collapsed, onNavigate }) {
   const modules = useVisibleModules()
+  const { portal } = useSession()
+  const { t } = useLanguage()
+  // The role portals have few entries: larger, translated, without descriptions.
+  const simple = portal !== 'admin'
   return (
     <nav aria-label="Main" className="scrollbar-thin flex-1 overflow-y-auto px-3 pb-4">
       <ul className="space-y-1">
         {modules.map((module) => (
-          <SidebarItem key={module.key} module={module} collapsed={collapsed} onNavigate={onNavigate} />
+          <SidebarItem key={module.key} module={simple ? { ...module, label: t(`nav.${module.key}`) } : module} simple={simple} collapsed={collapsed} onNavigate={onNavigate} />
         ))}
       </ul>
     </nav>

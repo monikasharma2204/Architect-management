@@ -71,6 +71,7 @@ export async function getDrawing(req, documentId) {
       latestIssuedRevisionId: true,
       latestRevisionId: true,
       discipline: { select: { id: true, key: true, name: true, code: true } },
+      folder: { select: { id: true, name: true } },
       project: { select: { id: true, code: true, name: true, deletedAt: true } },
       revisions: { orderBy: { revisionNo: 'desc' }, select: revisionSelect },
     },

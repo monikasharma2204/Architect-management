@@ -1,7 +1,11 @@
 import { Route, Routes } from "react-router-dom";
 import { MODULES } from "../config/modules";
 import RequirePermission from "../features/auth/RequirePermission";
-import DashboardPage from "../features/dashboard/DashboardPage";
+import CorrectionsPage from "../features/attendance/CorrectionsPage";
+import MyAttendancePage from "../features/attendance/MyAttendancePage";
+import TeamAttendancePage from "../features/attendance/TeamAttendancePage";
+import WorkingHoursPage from "../features/attendance/WorkingHoursPage";
+import HomePage from "../features/portal/HomePage";
 import DrawingDetailPage from "../features/drawings/DrawingDetailPage";
 import DrawingsPage from "../features/drawings/DrawingsPage";
 import ModulePlaceholderPage from "../features/modules/ModulePlaceholderPage";
@@ -15,9 +19,11 @@ import AdminLayout from "../layouts/AdminLayout";
 
 /** Pages that already have a real screen. Every other module uses the placeholder. */
 const PAGES = {
-  dashboard: DashboardPage,
+  dashboard: HomePage,
+  "my-attendance": MyAttendancePage,
   projects: ProjectsPage,
   drawings: DrawingsPage,
+  manpower: TeamAttendancePage,
   users: UsersPage,
 };
 
@@ -32,6 +38,16 @@ const SUB_PAGES = [
     path: "/drawings/:documentId",
     permission: "drawings.view",
     Page: DrawingDetailPage,
+  },
+  {
+    path: "/manpower/corrections",
+    permission: "manpower.attendance_manage",
+    Page: CorrectionsPage,
+  },
+  {
+    path: "/manpower/hours",
+    permission: "manpower.settings",
+    Page: WorkingHoursPage,
   },
   { path: "/users/roles", permission: "roles.view", Page: RolesPage },
   { path: "/users/audit", permission: "audit.view", Page: AuditLogPage },

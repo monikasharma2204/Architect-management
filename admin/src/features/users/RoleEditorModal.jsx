@@ -6,6 +6,7 @@ import Button from '../../components/ui/Button'
 import Modal from '../../components/ui/Modal'
 import { SkeletonRows } from '../../components/ui/Skeleton'
 import { ROLE_SCOPE } from '../../config/access'
+import { PORTAL_LABELS } from '../../config/portals'
 import { useAsync } from '../../hooks/useAsync'
 import { createRole, listPermissionCatalogue, setRolePermissions, updateRole } from '../../services/roles.service'
 import { useSession } from '../auth/sessionContext'
@@ -24,7 +25,7 @@ function RoleForm({ role, onClose, onSaved }) {
   const isNew = !role.id
   const { can, user: me } = useSession()
   const catalogue = useAsync(listPermissionCatalogue)
-  const [values, setValues] = useState({ name: role.name ?? '', description: role.description ?? '', scope: role.scope ?? 'project' })
+  const [values, setValues] = useState({ name: role.name ?? '', description: role.description ?? '', scope: role.scope ?? 'project', portal: role.portal ?? 'site_team' })
   const [permissions, setPermissions] = useState(() => new Set(role.permissionKeys ?? []))
   const [error, setError] = useState(null)
   const [saving, setSaving] = useState(false)
@@ -45,6 +46,7 @@ function RoleForm({ role, onClose, onSaved }) {
         const changes = {}
         if (!role.isSystem && values.name !== role.name) changes.name = values.name
         if (values.description !== (role.description ?? '')) changes.description = values.description || null
+        if (values.portal !== role.portal) changes.portal = values.portal
         if (Object.keys(changes).length) saved = await updateRole(role.id, changes)
         if ([...permissions].sort().join() !== [...role.permissionKeys].sort().join()) saved = await setRolePermissions(role.id, [...permissions])
       }
@@ -69,13 +71,22 @@ function RoleForm({ role, onClose, onSaved }) {
           <SelectField
             label="Applies"
             value={values.scope}
-            onChange={set('scope')}
+            onChange={(event) => setValues((v) => ({ ...v, scope: event.target.value, portal: event.target.value === 'global' ? 'admin' : 'site_team' }))}
             options={Object.entries(ROLE_SCOPE).map(([value, s]) => ({ value, label: s.label }))}
             hint={ROLE_SCOPE[values.scope].hint}
           />
         ) : (
           <TextField label="Applies" value={ROLE_SCOPE[role.scope].label} disabled hint={ROLE_SCOPE[role.scope].hint} />
         )}
+        <SelectField
+          label="Login portal"
+          value={values.portal}
+          onChange={set('portal')}
+          error={fields.portal}
+          disabled={role.isSystem || locked}
+          options={Object.entries(PORTAL_LABELS).map(([value, label]) => ({ value, label }))}
+          hint={role.isSystem ? 'Built-in roles keep their login.' : 'Which login and home page people with this role use. Permissions below decide what they can do.'}
+        />
         <TextField label="Description" value={values.description} onChange={set('description')} error={fields.description} className="sm:col-span-2" />
       </fieldset>
 

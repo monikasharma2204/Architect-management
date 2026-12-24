@@ -65,8 +65,8 @@ const v3pending = rev('r3', 'under_review', 'u-cons')
 const v3rejected = rev('r3', 'rejected', 'u-cons')
 
 describe('built-in role permissions', () => {
-  it('Admin cannot approve drawings; Principal Admin and Architect can', () => {
-    expect(admin.permissions.has('drawings.approve')).toBe(false)
+  it('Admin, Principal Admin and Architect can approve drawings', () => {
+    expect(admin.permissions.has('drawings.approve')).toBe(true)
     expect(pa.permissions.has('drawings.approve')).toBe(true)
     expect(architect.permissions.has('drawings.approve')).toBe(true)
   })
@@ -117,16 +117,18 @@ describe('uploading', () => {
 
 describe('approving', () => {
   const d = doc({ currentGfcRevisionId: null, latestIssuedRevisionId: null })
-  it('only Architect and Principal Admin decide', () => {
+  it('only Architect, Admin and Principal Admin decide', () => {
     expect(canDecide(architect, d, v3pending)).toBe(true)
     expect(canDecide(pa, d, v3pending)).toBe(true)
-    for (const c of [admin, client, consultant, site, contractor]) expect(canDecide(c, d, v3pending)).toBe(false)
+    expect(canDecide(admin, d, v3pending)).toBe(true)
+    for (const c of [client, consultant, site, contractor]) expect(canDecide(c, d, v3pending)).toBe(false)
   })
   it('an Architect may approve a drawing they sent for review themselves', () => {
     expect(canDecide(architect, d, rev('r9', 'under_review', 'u-arch'))).toBe(true)
   })
   it('other uploaders may not approve their own submission', () => {
     expect(canDecide(pa, d, rev('r9', 'under_review', 'u-pa'))).toBe(false)
+    expect(canDecide(admin, d, rev('r9', 'under_review', 'u-admin'))).toBe(false)
   })
   it('only Under Review revisions on active drawings can be decided', () => {
     expect(canDecide(architect, d, v3rejected)).toBe(false)

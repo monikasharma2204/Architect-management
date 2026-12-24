@@ -2,11 +2,12 @@ import Icon from '../../components/icons/Icon'
 import { DASHBOARD_WIDGETS } from '../../config/widgets'
 import PageHeader from '../../layouts/PageHeader'
 import { formatLongDate, greeting } from '../../utils/date'
+import AttendanceCard from '../attendance/AttendanceCard'
 import { useSession } from '../auth/sessionContext'
 import { useProjectScope } from '../projects/projectScopeContext'
 
 export default function DashboardPage() {
-  const { user, can } = useSession()
+  const { user, can, attendance } = useSession()
   const { projectId } = useProjectScope()
   const widgets = DASHBOARD_WIDGETS.filter((widget) => can(widget.permission, projectId))
 
@@ -22,6 +23,8 @@ export default function DashboardPage() {
           </span>
         }
       />
+
+      {attendance.eligible && <AttendanceCard withLanguage />}
 
       <div className="grid grid-cols-1 gap-4 sm:gap-5 @2xl:grid-flow-row-dense @2xl:grid-cols-2 @5xl:grid-cols-12">
         {widgets.map(({ key, component: Widget, span }) => (

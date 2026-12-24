@@ -4,7 +4,7 @@ import { cn } from '../../utils/cn'
 /** Route-based tabs. tabs: [{ to, label, end? }] */
 export default function Tabs({ tabs, label }) {
   return (
-    <nav aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto border-b border-line px-1 scrollbar-thin">
+    <nav aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line px-1 scrollbar-thin">
       {tabs.map((tab) => (
         <NavLink
           key={tab.to}

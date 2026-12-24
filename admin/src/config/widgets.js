@@ -1,3 +1,4 @@
+import AttendanceWidget from '../features/dashboard/widgets/AttendanceWidget'
 import KeyAlertsWidget from '../features/dashboard/widgets/KeyAlertsWidget'
 import OpenIssuesWidget from '../features/dashboard/widgets/OpenIssuesWidget'
 import OverallProgressWidget from '../features/dashboard/widgets/OverallProgressWidget'
@@ -26,6 +27,7 @@ export const DASHBOARD_WIDGETS = [
   { key: 'overallProgress', component: OverallProgressWidget, permission: 'projects.view', span: '@5xl:col-span-3' },
   { key: 'projectStatus', component: ProjectStatusWidget, permission: 'projects.view', span: '@2xl:col-span-2 @5xl:col-span-5' },
   { key: 'pendingApprovals', component: PendingApprovalsWidget, permission: 'approvals.view', span: '@5xl:col-span-4' },
+  { key: 'attendance', component: AttendanceWidget, permission: 'manpower.attendance_view', span: '@container @2xl:col-span-2 @5xl:col-span-12' },
   // Row 3: alerts · overdue tasks · open issues
   { key: 'keyAlerts', component: KeyAlertsWidget, permission: 'dashboard.view', span: '@5xl:col-span-4' },
   { key: 'overdueTasks', component: OverdueTasksWidget, permission: 'tasks.view', span: '@5xl:col-span-4' },

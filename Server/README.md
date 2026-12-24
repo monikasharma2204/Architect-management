@@ -77,10 +77,38 @@ To add permissions, add actions to `src/config/catalogue.js` and run `npm run db
 - Starting Soon: planned projects starting within `DASHBOARD_STARTING_SOON_DAYS` (30)
 - Near Completion: active projects at `DASHBOARD_NEAR_COMPLETION_PCT` (85) percent or more
 
+## Login portals
+
+One sign-in backend (user name + password) serves five logins in the management app: `/login/admin`, `/login/architect`,
+`/login/client`, `/login/site-team` and `/login/contractor`. The website's role cards link to them.
+
+- Every role has a `portal` (Users & Access → Roles → *Login portal*). A person belongs to the portals of their
+  company-wide roles and of their role on each project. `src/lib/portals.js` works this out.
+- The Server refuses an account on a login it does not belong to, and only says so after the password was correct.
+- A portal only chooses the screens. What a person can see or do is always decided by permissions on each request.
+- Site Engineer, Site Supervisor and similar are project roles that open the Site Team portal, not extra portals.
+- Consultants use the Architect portal. Contractors are read-only.
+
+## Attendance
+
+Employees mark their own attendance; it is self-reported and not proof of being on site.
+
+- Who marks it: people whose project role holds `manpower.attendance_self` (Site Team at first). *Users & Access → Edit
+  user → Marks own attendance* turns it on or off for one person, whatever the role.
+- Date and time come from the Server, in the project's timezone. The database allows one record per person and day.
+- Only the times are stored. Not marked, Absent, Weekly holiday and Check-out missing are worked out from the hours
+  under *Manpower & Attendance → Working hours* (company default, or per project), see `attendance.rules.js`.
+- Changing recorded times needs a correction request, approved by someone holding `manpower.attendance_manage`. Nobody
+  decides their own. Old and new times stay in the request and the audit log.
+
+After updating an existing installation run `npm run db:deploy` and `npm run db:seed` (the seed adds the new
+permissions and makes the Contractor role read-only, once).
+
 ## Google Drive
 
-Each project stores its files in its own Google account, connected by the Principal Admin from the project page
-(OAuth with the `drive.file` scope only). The refresh token is stored encrypted with `STORAGE_TOKEN_KEY` and never
+Each project stores its files in one or more Google accounts, connected from the project page by the Principal Admin or
+someone holding `projects.manage_storage` (OAuth with the `drive.file` scope only). New files go to the Primary; every
+file keeps its `storageConnectionId` and is opened from that account. The refresh token is stored encrypted with `STORAGE_TOKEN_KEY` and never
 reaches the browser; the database keeps only file metadata (Drive file id, size, checksums).
 One-time setup: [GOOGLE_DRIVE_SETUP.md](../GOOGLE_DRIVE_SETUP.md).
 

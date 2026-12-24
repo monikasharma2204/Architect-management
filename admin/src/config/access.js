@@ -54,6 +54,7 @@ export const ACTION_LABELS = {
   delete: 'Delete',
   archive: 'Archive / restore',
   manage_members: 'Manage members',
+  manage_storage: 'Manage Google Drive storage (given by a Principal Admin)',
   approve: 'Approve',
   upload: 'Upload',
   review: 'Review',
@@ -65,6 +66,9 @@ export const ACTION_LABELS = {
   decide: 'Decide',
   suspend: 'Suspend / reactivate',
   deactivate: 'Deactivate',
+  attendance_self: 'Mark own attendance (project roles)',
+  attendance_view: "See employees' attendance",
+  attendance_manage: 'Approve attendance corrections',
 }
 
 export const actionLabel = (action) => ACTION_LABELS[action] ?? action.replace(/_/g, ' ')
@@ -74,6 +78,13 @@ export const AUDIT_ACTIONS = {
   login_succeeded: 'Signed in',
   login_failed: 'Failed sign-in',
   login_locked: 'Sign-in locked',
+  login_wrong_portal: 'Tried another login',
+  attendance_checked_in: 'Checked in',
+  attendance_checked_out: 'Checked out',
+  attendance_correction_requested: 'Attendance correction requested',
+  attendance_correction_approved: 'Attendance correction approved',
+  attendance_correction_rejected: 'Attendance correction rejected',
+  attendance_policy_changed: 'Working hours changed',
   logout: 'Signed out',
   password_changed: 'Password changed',
   user_created: 'User created',
@@ -99,6 +110,12 @@ export const AUDIT_ACTIONS = {
   member_removed: 'Member removed',
   member_permissions_changed: 'Member permissions changed',
   document_access_changed: 'Document access changed',
+  'storage.connected': 'Google Drive connected',
+  'storage.reconnected': 'Google Drive reconnected',
+  'storage.disconnected': 'Google Drive disconnected',
+  'storage.checked': 'Google Drive checked',
+  'storage.primary_changed': 'Primary Google Drive changed',
+  'storage.uploads_changed': 'Google Drive uploads turned on or off',
 }
 
 /** A random temporary password that meets the Server's rules (10+ chars, letters and numbers). */

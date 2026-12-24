@@ -39,6 +39,7 @@ function UserForm({ user, onClose, onSaved }) {
     password: isNew ? generateTempPassword() : '',
     roleIds: user.roles?.map((r) => r.id) ?? [],
     defaultProjectRoleId: user.defaultProjectRole?.id ?? '',
+    attendance: user.attendanceEnabled == null ? '' : user.attendanceEnabled ? 'on' : 'off',
     activate: false,
   }))
   const [error, setError] = useState(null)
@@ -64,6 +65,7 @@ function UserForm({ user, onClose, onSaved }) {
       phone: values.phone || null,
       designation: values.designation || null,
       defaultProjectRoleId: values.defaultProjectRoleId || null,
+      attendanceEnabled: values.attendance ? values.attendance === 'on' : null,
     }
     try {
       let saved
@@ -99,6 +101,18 @@ function UserForm({ user, onClose, onSaved }) {
             placeholder="None"
             options={projectRoles.map((r) => ({ value: r.id, label: r.name }))}
             hint="Used when the user is added to a project."
+          />
+          <SelectField
+            label="Marks own attendance"
+            value={values.attendance}
+            onChange={set('attendance')}
+            error={fields.attendanceEnabled}
+            options={[
+              { value: '', label: 'As set on the project role' },
+              { value: 'on', label: 'Yes' },
+              { value: 'off', label: 'No' },
+            ]}
+            hint="Shows Check In and Check Out on their dashboard. They must be on a project."
           />
         </div>
 

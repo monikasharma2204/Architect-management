@@ -10,6 +10,10 @@ export const memberDrawingAccessSchema = z.object({
   consultantDesignationId: z.uuid().nullable().optional(),
 })
 
+// Where to return after Google sign-in: the project page (default) or the Drawings page.
+export const connectStorageSchema = z.object({ returnTo: z.enum(['project', 'drawings']).default('project'), connectionId: z.uuid().optional() })
+export const connectionParams = z.object({ projectId: z.uuid(), connectionId: z.uuid() })
+export const updateConnectionSchema = z.object({ acceptsUploads: z.boolean() })
 export const disconnectStorageSchema = z.object({ confirmCode: z.string().trim().min(1).max(50) })
 
 // Google's redirect back after sign-in. Unknown keys (scope, authuser, prompt) are ignored.
@@ -20,6 +24,21 @@ export const oauthCallbackQuery = z.object({
 })
 
 const text = (max) => z.string().trim().max(max)
+const optionalId = z.uuid().optional().or(z.literal('').transform(() => undefined))
+
+export const folderParams = z.object({ folderId: z.uuid() })
+export const folderSchema = z.object({ name: text(80).min(1, 'Enter a folder name') })
+export const moveToFolderSchema = z.object({ folderId: z.uuid().nullable() })
+
+const disciplineName = text(60).min(2, 'Enter the discipline name')
+const disciplineCode = text(6)
+  .regex(/^[A-Za-z][A-Za-z0-9]*$/, 'Use a short code of letters and numbers, for example SW')
+  .transform((code) => code.toUpperCase())
+export const disciplineParams = z.object({ disciplineId: z.uuid() })
+export const createDisciplineSchema = z.object({ name: disciplineName, code: disciplineCode })
+export const updateDisciplineSchema = z
+  .object({ name: disciplineName.optional(), code: disciplineCode.optional(), isActive: z.boolean().optional() })
+  .refine((body) => Object.values(body).some((value) => value !== undefined), 'Nothing to change')
 
 export const uploadIdParams = z.object({ uploadId: z.uuid() })
 
@@ -30,11 +49,13 @@ export const startUploadSchema = z.discriminatedUnion('target', [
       docNumber: text(50).min(1, 'Enter the drawing number').regex(/^[A-Za-z0-9][A-Za-z0-9 ._\-/]*$/, 'Use letters, numbers, spaces and - . / _ only'),
       title: text(200).min(2, 'Enter the drawing name'),
       disciplineId: z.uuid('Choose a discipline'),
+      folderId: optionalId,
       level: text(60).optional(),
       description: text(2000).optional(),
     }),
     fileName: text(200).min(1),
     size: z.number().int().positive(),
+    storageConnectionId: optionalId, // another connected Google Drive (storage managers only)
     issueStatusKey: text(50).optional(),
     notes: text(2000).optional(),
   }),
@@ -48,6 +69,7 @@ export const startUploadSchema = z.discriminatedUnion('target', [
         .optional()
         .or(z.literal('').transform(() => undefined)),
       disciplineId: z.uuid().optional().or(z.literal('').transform(() => undefined)),
+      folderId: optionalId,
       level: text(60).optional(),
       description: text(2000).optional(),
       linkedDocumentId: z.uuid().optional().or(z.literal('').transform(() => undefined)),
@@ -55,6 +77,7 @@ export const startUploadSchema = z.discriminatedUnion('target', [
     }),
     fileName: text(200).min(1),
     size: z.number().int().positive(),
+    storageConnectionId: optionalId, // another connected Google Drive (storage managers only)
     notes: text(2000).optional(),
   }),
   z.object({
@@ -62,6 +85,7 @@ export const startUploadSchema = z.discriminatedUnion('target', [
     documentId: z.uuid(),
     fileName: text(200).min(1),
     size: z.number().int().positive(),
+    storageConnectionId: optionalId, // another connected Google Drive (storage managers only)
     issueStatusKey: text(50).optional(),
     notes: text(2000).optional(),
   }),
@@ -73,8 +97,11 @@ const paging = {
   limit: z.coerce.number().int().min(1).max(100).default(25),
 }
 
+const folderFilter = z.union([z.uuid(), z.literal('none')]).optional()
+
 export const registerQuery = z.object({
   q: text(100).optional(),
+  folderId: folderFilter,
   disciplineId: z.uuid().optional(),
   // register: only drawings with a current GFC (the formal register); all: everything this person may see.
   scope: z.enum(['register', 'all']).default('all'),
@@ -90,6 +117,7 @@ export const registerQuery = z.object({
 export const documentsQuery = z.object({
   q: text(100).optional(),
   category: z.enum(DOCUMENT_CATEGORY_KEYS).optional(),
+  folderId: folderFilter,
   disciplineId: z.uuid().optional(),
   ...paging,
 })

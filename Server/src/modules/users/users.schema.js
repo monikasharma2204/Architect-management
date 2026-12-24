@@ -48,6 +48,7 @@ export const createUserSchema = z.object({
   password: passwordSchema, // temporary; the user must change it at first sign-in
   roleIds: z.array(z.uuid()).max(20).default([]),
   defaultProjectRoleId: z.uuid().nullable().optional(),
+  attendanceEnabled: z.boolean().nullable().optional(), // null: follow the project role
   activate: z.boolean().default(false), // true = active now (needs users.approve), false = waits for approval
 })
 
@@ -62,6 +63,7 @@ export const updateUserSchema = z.object({
   designation: optionalText(80),
   avatarUrl: z.url().nullable().optional(),
   defaultProjectRoleId: z.uuid().nullable().optional(),
+  attendanceEnabled: z.boolean().nullable().optional(),
 })
 
 export const setUserRolesSchema = z.object({ roleIds: z.array(z.uuid()).max(20) })

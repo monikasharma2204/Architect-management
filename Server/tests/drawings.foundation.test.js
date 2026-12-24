@@ -58,9 +58,9 @@ describe('my drawing access on a project', () => {
     expect(res.body.data.permissions).toContain('drawings.approve')
     expect(res.body.data.permissions).not.toContain('drawings.upload_gfc')
   })
-  it('Admin does not hold approve', async () => {
+  it('Admin holds approve', async () => {
     const res = await api(admin.token).get(`/projects/${project.id}/drawings/access`)
-    expect(res.body.data.permissions).not.toContain('drawings.approve')
+    expect(res.body.data.permissions).toContain('drawings.approve')
     expect(res.body.data.permissions).toContain('drawings.view_history')
   })
   it('Architect holds upload_gfc on the project', async () => {

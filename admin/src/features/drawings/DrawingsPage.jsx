@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { SelectField } from '../../components/form/Field'
 import ActionMenu from '../../components/ui/ActionMenu'
@@ -15,20 +15,24 @@ import { useToast } from '../../components/ui/toastContext'
 import Icon from '../../components/icons/Icon'
 import { useAsync } from '../../hooks/useAsync'
 import PageHeader from '../../layouts/PageHeader'
-import { getDrawingAccess, getDrawingSettings, getDrawingStats, getMySubmissions, getReviewQueue, listDrawings } from '../../services/drawings.service'
-import { getStorageStatus } from '../../services/storage.service'
+import { getDrawingAccess, getDrawingSettings, getDrawingStats, getMySubmissions, getReviewQueue, listDrawings, listFolders } from '../../services/drawings.service'
+import { getStorageStatus, startStorageConnect } from '../../services/storage.service'
 import { cn } from '../../utils/cn'
 import { formatDate } from '../../utils/date'
 import { useProjectScope } from '../projects/projectScopeContext'
+import { storageReason, storageSuccess } from '../projects/storageReasons'
 import ArchivePanel from './ArchivePanel'
+import DisciplinesDialog from './DisciplinesDialog'
 import DocumentsPanel from './DocumentsPanel'
 import DrawingFilters from './DrawingFilters'
 import { EMPTY_FILTERS, hasFilters } from './filters'
 import DrawingStatusBadge from './DrawingStatusBadge'
 import FileTypeIcon from './FileTypeIcon'
 import { downloadRevision, viewRevision } from './fileAccess'
+import FoldersBox, { MoveToFolderDialog } from './FoldersBox'
 import LifecycleDialogs from './LifecycleDialogs'
 import RevisionList from './RevisionList'
+import { canStore } from './storageTargets'
 import TransmittalsPanel from './TransmittalsPanel'
 import UploadDrawingDialog from './UploadDrawingDialog'
 import { useUploads } from './uploadsContext'
@@ -95,6 +99,42 @@ function ProjectDrawings({ project, projects, onProject }) {
   const [uploading, setUploading] = useState(null) // { preset } | null
   const [action, setAction] = useState(null)
   const [fileError, setFileError] = useState(null)
+  const [folderId, setFolderId] = useState('') // '' everything, 'none' not in a folder
+  const folders = useAsync(() => listFolders(project.id), `${project.id}|${version}|${changed}`)
+  const [moving, setMoving] = useState(null)
+  const [managing, setManaging] = useState(false) // disciplines dialog
+  const closeUpload = useCallback(() => setUploading(null), [])
+  const closeMove = useCallback(() => setMoving(null), [])
+  const closeDisciplines = useCallback(() => setManaging(false), [])
+
+  // Google Drive can be connected from here; Google returns with ?storage=…, shown once.
+  const [connecting, setConnecting] = useState(false)
+  const outcome = params.get('storage')
+  const [driveError, setDriveError] = useState(() => (outcome === 'error' ? storageReason(params.get('reason')) : null))
+  const outcomeShown = useRef(false)
+  useEffect(() => {
+    if (!outcome || outcomeShown.current) return
+    outcomeShown.current = true
+    if (outcome === 'connected') notify(storageSuccess(params.get('reason')))
+    const next = new URLSearchParams(params)
+    next.delete('storage')
+    next.delete('reason')
+    setParams(next, { replace: true })
+  }, [outcome, notify, params, setParams])
+  const connectDrive = async () => {
+    setConnecting(true)
+    setDriveError(null)
+    try {
+      const { authUrl } = await startStorageConnect(project.id, {
+        returnTo: 'drawings',
+        connectionId: storage.data?.status === 'needs_reconnect' ? storage.data.connections?.find((c) => c.isPrimary)?.id : undefined,
+      })
+      window.location.assign(authUrl)
+    } catch (err) {
+      setDriveError(err.message)
+      setConnecting(false)
+    }
+  }
 
   const perms = access.data?.permissions ?? []
   const can = (key) => perms.includes(key)
@@ -113,6 +153,11 @@ function ProjectDrawings({ project, projects, onProject }) {
   const tab = tabs.find((t) => t.key === params.get('tab'))?.key ?? tabs[0]?.key
   const setTab = (key) => setParams(key === tabs[0]?.key ? {} : { tab: key }, { replace: true })
   const refresh = () => setChanged((n) => n + 1)
+  const listsChanged = () => {
+    folders.reload()
+    settings.reload()
+  }
+  const folderCount = { register: 'register', all: 'all', documents: 'documents' }[tab]
   // Drawings to choose from (new version, or linking a document), loaded only when a form needs them.
   const needOptions = Boolean(uploading) || tab === 'documents'
   const options = useAsync(
@@ -138,9 +183,9 @@ function ProjectDrawings({ project, projects, onProject }) {
   }
 
   const s = storage.data
-  const storageReady = s?.connected
+  const storageReady = canStore(s)
   const drive = DRIVE[s?.status] ?? DRIVE.not_connected
-  const nearlyFull = storageReady && ['critical', 'full'].includes(s.storageLevel)
+  const nearlyFull = s?.connected && ['critical', 'full'].includes(s.storageLevel)
 
   return (
     <div className="space-y-5">
@@ -163,6 +208,11 @@ function ProjectDrawings({ project, projects, onProject }) {
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             {projects.length > 1 && <ProjectPicker projects={projects} value={project.id} onChange={onProject} compact className="sm:w-72" />}
+            {can('drawings.settings') && (
+              <Button variant="outline" icon="layers" onClick={() => setManaging(true)}>
+                Disciplines
+              </Button>
+            )}
             {canUpload && (
               <Button icon="upload" onClick={() => setUploading({ preset: null })} disabled={!storageReady}>
                 Upload Drawing
@@ -170,25 +220,43 @@ function ProjectDrawings({ project, projects, onProject }) {
             )}
           </div>
         </div>
-        {s && !storageReady && (canUpload || s.canManage) && (
+        {nearlyFull && s.canManage && (
+          <Alert tone="warning" className="mt-4">
+            {s.storageLevel === 'full' ? 'The Primary Google Drive is full, so uploads to it will fail. ' : 'The Primary Google Drive is almost full. '}
+            <Link to={`/projects/${project.id}`} className="font-medium underline">
+              Add another Google Drive or change the Primary
+            </Link>
+          </Alert>
+        )}
+        {s && !s.connected && (canUpload || s.canManage) && (
           <Alert tone="info" icon="cloud" className="mt-4">
             {s.status === 'needs_reconnect'
-              ? 'Google no longer accepts this project’s saved sign-in, so uploads and downloads are paused. '
+              ? 'Google no longer accepts the saved sign-in of this project’s Primary Google Drive, so its files cannot be opened and uploads to it are paused. '
               : 'This project’s files are kept in its own Google Drive, which is not connected yet, so nothing can be uploaded. '}
             {s.canManage ? (
-              <Link to={`/projects/${project.id}`} className="font-medium underline">
-                {s.status === 'needs_reconnect' ? 'Reconnect Google Drive' : 'Connect Google Drive'} on the project page
-              </Link>
+              s.configured ? (
+                <span className="mt-2 block">
+                  <Button size="sm" icon="cloud" onClick={connectDrive} disabled={connecting} className="min-h-11 sm:min-h-9">
+                    {connecting ? 'Opening Google…' : s.status === 'needs_reconnect' ? 'Reconnect Google Drive' : 'Connect Google Drive'}
+                  </Button>
+                </span>
+              ) : (
+                'Google Drive has not been set up on the Server yet: its Google settings are missing.'
+              )
             ) : (
               'Please ask the Principal Admin to connect it.'
             )}
           </Alert>
         )}
+        {storage.error && <Alert className="mt-4">{storage.error.message}</Alert>}
+        {driveError && <Alert className="mt-4">{driveError}</Alert>}
       </Card>
 
       <StatCards stats={stats.data} onOpen={setTab} />
 
       {tabs.length > 1 && <TabBar tabs={tabs} active={tab} onChange={setTab} />}
+
+      {folderCount && <FoldersBox project={project} state={folders} countKey={folderCount} value={folderId} onChange={setFolderId} onChanged={refresh} />}
 
       {fileError && <Alert>{fileError}</Alert>}
 
@@ -196,6 +264,8 @@ function ProjectDrawings({ project, projects, onProject }) {
         <RegisterPanel
           key={tab}
           scope={tab}
+          folderId={folderId}
+          onMove={setMoving}
           project={project}
           settings={settings.data}
           access={access.data}
@@ -217,19 +287,40 @@ function ProjectDrawings({ project, projects, onProject }) {
           access={access.data}
           drawings={drawingOptions}
           canUpload={can('drawings.documents_upload')}
+          storage={s}
           storageReady={storageReady}
+          folders={folders.data?.folders ?? []}
+          folderId={folderId}
+          onListsChanged={listsChanged}
+          onMove={setMoving}
+          version={changed}
         />
       )}
       {tab === 'archive' && <ArchivePanel project={project} canTrash={can('drawings.delete')} onChanged={refresh} />}
 
       <UploadDrawingDialog
         open={Boolean(uploading)}
-        onClose={() => setUploading(null)}
+        onClose={closeUpload}
         project={project}
         settings={settings.data}
         access={access.data}
         drawings={drawingOptions.filter((d) => d.actions.uploadRevision)}
+        storage={s}
         preset={uploading?.preset ?? null}
+        folders={folders.data?.folders ?? []}
+        folderId={folderId === 'none' ? '' : folderId}
+        onListsChanged={listsChanged}
+      />
+      <DisciplinesDialog open={managing} onClose={closeDisciplines} disciplines={settings.data.disciplines} onChanged={settings.reload} />
+      <MoveToFolderDialog
+        doc={moving}
+        folders={folders.data?.folders ?? []}
+        onClose={closeMove}
+        onDone={(message) => {
+          setMoving(null)
+          notify(message)
+          refresh()
+        }}
       />
       <LifecycleDialogs
         action={action}
@@ -244,14 +335,14 @@ function ProjectDrawings({ project, projects, onProject }) {
   )
 }
 
-/** Overview figures. Each card only appears when the person may see that figure; a click opens the list. */
+/** Overview figures, what needs action first. Each card only appears when the person may see that figure; a click opens the list. */
 function StatCards({ stats, onOpen }) {
   if (!stats) return null
   const cards = [
-    { key: 'total', label: 'Drawings', value: stats.total, icon: 'drawing', tab: 'all' },
-    { key: 'gfc', label: 'Current GFC', value: stats.gfc, icon: 'check-circle', tab: 'register' },
     { key: 'waiting', label: 'Waiting for review', value: stats.waiting, icon: 'clock', tab: 'review', warn: stats.waiting > 0 },
     { key: 'rejected', label: 'Changes requested', value: stats.rejected, icon: 'file-x', tab: 'mine', danger: stats.rejected > 0 },
+    { key: 'gfc', label: 'Current GFC', value: stats.gfc, icon: 'check-circle', tab: 'register' },
+    { key: 'total', label: 'All drawings', value: stats.total, icon: 'drawing', tab: 'all' },
     { key: 'documents', label: 'Other documents', value: stats.documents, icon: 'document', tab: 'documents' },
     { key: 'archived', label: 'Archived', value: stats.archived, icon: 'archive', tab: 'archive' },
   ].filter((c) => c.value != null)
@@ -353,10 +444,16 @@ function MyUploads({ project, version, onChanged }) {
  * Drawing Register (current GFC drawings only) or All Drawings (everything this person may see).
  * The current GFC version is always the first thing on each row.
  */
-function RegisterPanel({ scope, project, settings, access, storageReady, version, onUploadVersion, onArchive, onFileError, onOpen }) {
+function RegisterPanel({ scope, folderId, onMove, project, settings, access, storageReady, version, onUploadVersion, onArchive, onFileError, onOpen }) {
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [page, setPage] = useState(1)
-  const query = { ...filters, scope, page }
+  // Opening another folder keeps the filters and starts at its first page.
+  const [shownFolder, setShownFolder] = useState(folderId)
+  if (shownFolder !== folderId) {
+    setShownFolder(folderId)
+    setPage(1)
+  }
+  const query = { ...filters, folderId, scope, page }
   const list = useAsync(() => listDrawings(project.id, query), `${project.id}|${JSON.stringify(query)}|${version}`)
   const changeFilters = useCallback((next) => {
     setFilters(next)
@@ -395,6 +492,7 @@ function RegisterPanel({ scope, project, settings, access, storageReady, version
             <p className="text-xs text-muted">
               {d.discipline?.name}
               {d.level ? ` · ${d.level}` : ''}
+              {d.folder ? ` · ${d.folder.name}` : ''}
             </p>
           </div>
         </div>
@@ -510,6 +608,7 @@ function RegisterPanel({ scope, project, settings, access, storageReady, version
                   items={[
                     { label: 'Details and history', icon: 'history', onClick: () => onOpen(d) },
                     d.actions.uploadRevision && storageReady && { label: 'Upload new version', icon: 'upload', onClick: () => onUploadVersion(d) },
+                    d.actions.moveToFolder && { label: 'Move to folder', icon: 'folder', onClick: () => onMove(d) },
                     d.actions.archive && { label: 'Archive', icon: 'archive', onClick: () => onArchive(d) },
                   ]}
                 />
@@ -520,10 +619,10 @@ function RegisterPanel({ scope, project, settings, access, storageReady, version
         ) : (
           <EmptyState
             icon="drawing"
-            title={hasFilters(filters) ? 'No drawings match' : scope === 'register' ? 'No GFC drawings yet' : 'No drawings yet'}
+            title={hasFilters(filters) || folderId ? 'No drawings match' : scope === 'register' ? 'No GFC drawings yet' : 'No drawings yet'}
             message={
-              hasFilters(filters)
-                ? 'Try clearing some filters.'
+              hasFilters(filters) || folderId
+                ? 'Try another folder or clear some filters.'
                 : scope === 'register'
                   ? 'Drawings appear here once they are Good for Construction.'
                   : 'Upload the first drawing for this project.'

@@ -3,7 +3,8 @@ import Icon from '../components/icons/Icon'
 import { useProjectScope } from '../features/projects/projectScopeContext'
 import { cn } from '../utils/cn'
 
-export default function ProjectSelector() {
+/** `compact`: narrower on phones, for the role portals. */
+export default function ProjectSelector({ compact }) {
   const { projects, projectId, setProjectId, isLoading } = useProjectScope()
   const selected = projects.find((p) => p.id === projectId)
   const label = selected ? selected.name : `All Projects${isLoading ? '' : ` (${projects.length})`}`
@@ -16,7 +17,10 @@ export default function ProjectSelector() {
           type="button"
           {...props}
           aria-label={`Project: ${label}`}
-          className="inline-flex min-h-11 max-w-[11rem] items-center gap-2 rounded-xl border border-line-strong bg-white px-3 text-sm font-medium text-chocolate hover:border-chocolate sm:max-w-[16rem] sm:px-4"
+          className={cn(
+            'inline-flex min-h-11 items-center gap-2 rounded-xl border border-line-strong bg-white px-3 text-sm font-medium text-chocolate hover:border-chocolate sm:max-w-[16rem] sm:px-4',
+            compact ? 'max-w-[7.5rem]' : 'max-w-[11rem]',
+          )}
         >
           <Icon name="layers" size={18} />
           <span className="truncate">{label}</span>
